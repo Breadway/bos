@@ -20,6 +20,13 @@ tag (with date) at tag time.
 
 ## [Unreleased]
 
+### Fixes
+
+- Nested headless Hyprland can now run against private Weston and Sway
+  headless hosts again: `scripts/test-nested-headless.sh` drives both hosts
+  through the new test-only `scripts/wayland-compat-proxy.py`, which caps
+  wl_compositor and xdg_wm_base registry versions at 5 (BOS-90).
+
 ## [0.6.3] - 2026-11-12
 
 ### What's different and why
