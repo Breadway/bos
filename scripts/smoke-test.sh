@@ -55,7 +55,7 @@ done
 if command -v breadbug >/dev/null 2>&1; then
     check "breadbug found" "command -v breadbug"
 else
-    note "breadbug not installed: breadbug feature check skipped (bread packaging not in iso/bread-lockfile.toml yet); not a pass"
+    note "breadbug not installed: breadbug feature check skipped; not a pass"
 fi
 
 echo "== bos-settings =="
