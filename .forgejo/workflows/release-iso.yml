@@ -25,9 +25,9 @@ jobs:
   release-iso:
     runs-on: [self-hosted]
     container:
-      # Floating tag: this environment cannot pin a reproducible digest of
-      # archlinux:latest. Do not invent one.
-      image: archlinux:latest
+      # Pinned to the dated base tag and manifest digest that archlinux:latest
+      # resolved to on 2026-12-18. Bump deliberately when a newer base is wanted.
+      image: archlinux:base-20261213.0.638843@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c
       # --privileged: mkarchiso needs CAP_SYS_ADMIN for loop mounts + mknod
       # --network=host: gives localhost:7218 access to Forgejo (avoids the
       #   public git.breadway.dev → Aegis → Tailscale round-trip for pacman)
