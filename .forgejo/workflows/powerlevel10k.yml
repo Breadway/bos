@@ -16,7 +16,7 @@ jobs:
   powerlevel10k:
     runs-on: [self-hosted]
     container:
-      image: archlinux:latest
+      image: archlinux:base-20261213.0.638843@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c
     steps:
       - name: Build and publish
         env:
