@@ -142,7 +142,7 @@ run_phase() {
     wait_for_path "$run/compat-test" || { phase_fail "compat proxy did not listen" "$base/proxy.log"; return 1; }
 
     cat >"$base/nest.lua" <<'EOF'
-hl.config({ misc = { disable_hyprland_logo = true, disable_splash_rendering = true }, animations = { enabled = false } })
+hl.config({ misc = { disable_hyprland_logo = true, disable_splash_rendering = true }, animations = { enabled = false }, xwayland = { enabled = false } })
 EOF
     start_group "$base/hypr.pid" "$base/hypr.log" \
         env XDG_RUNTIME_DIR="$run" HOME="$home" XDG_CONFIG_HOME="$home/.config" \

@@ -70,3 +70,22 @@ Safety rules the harness follows, and any manual variant of it must too:
 The existing Mutter based harness, `scripts/test-window-float-headless.sh`,
 does not need the proxy (Mutter advertises versions Aquamarine accepts) and
 is unchanged.
+
+## X11 socket isolation (BOS-131)
+
+Nested Hyprland also starts Xwayland when Xwayland is enabled. Xwayland uses
+the global `/tmp/.X11-unix/X<display>` and `/tmp/.X[0-9]*-lock` paths even
+with a private `XDG_RUNTIME_DIR`; on exit (including SIGTERM) it unlinks the
+socket for its display. On 2026-12-18 a manual nested run on hermes started
+Xwayland on `:0`, the live display, and its teardown removed the live
+session's `/tmp/.X11-unix/X0`, so every new X11 client failed with ENOENT.
+
+The harnesses disable Xwayland in their nested Hyprland config. Any manual
+variant must also do one of these, and must never signal a nested Xwayland
+that shares a display number with the live session:
+
+- Set `xwayland = { enabled = false }` in the nested Hyprland Lua config, or
+- isolate `/tmp/.X11-unix` and `/tmp/.X[0-9]*-lock` in a private mount
+  namespace, or
+- verify the nested display number is not `:0` (or any live display) before
+  starting any X11 client and before stopping the nested compositor.

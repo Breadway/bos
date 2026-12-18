@@ -97,7 +97,7 @@ if ! wait_for_path "$RUN/bos91"; then
 fi
 
 cat >"$S/hypr.lua" <<EOF
-hl.config({ misc = { disable_hyprland_logo = true, disable_splash_rendering = true } })
+hl.config({ misc = { disable_hyprland_logo = true, disable_splash_rendering = true }, xwayland = { enabled = false } })
 dofile("$SHIM")(hl)
 EOF
 
