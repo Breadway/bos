@@ -8,10 +8,72 @@ releases (v0.6.1 and older) are not backfilled here; see the
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Each release has Highlights, then any non-empty Added, Changed,
 Deprecated, Fixed, Removed, and Security sections, plus Upgrade
-notes and Package updates where they apply. Package versions come
+notes and Package updates where they apply. The [contents](#toc)
+at the top link to the latest-release summary, upgrade notes,
+and individual app updates for each release. Package versions come
 from `iso/bread-lockfile.toml` at the release tags. Maintainer and
 release-engineering detail that does not affect installed systems
 lives in [docs/release-notes.md](docs/release-notes.md).
+
+<a id="toc"></a>
+
+## Contents
+
+- [Latest release at a glance: 0.6.3](#latest-at-a-glance):
+  what changed, and how it affects you
+- [Unreleased](#unreleased-section)
+- [0.6.3 - 2026-11-12](#release-063)
+  - [Upgrade notes for 0.6.3](#release-063-upgrade-notes)
+  - [Individual app updates in 0.6.3](#release-063-package-updates)
+- [0.6.2 - 2026-09-19](#release-062)
+  - [0.6.2 in plain terms](#release-062-plain-terms)
+  - [Individual app updates in 0.6.2](#release-062-package-updates)
+- [Maintainer release notes](docs/release-notes.md)
+
+<a id="latest-at-a-glance"></a>
+
+## Latest release at a glance: 0.6.3
+
+0.6.3 is the latest release: what changed since 0.6.2. This
+is the short version; the [full 0.6.3 notes](#release-063)
+below have the detail, and
+[individual app updates](#release-063-package-updates) list
+every updated app with its old and new version.
+
+### What changed
+
+- The live USB now behaves like an installed system:
+  Bluetooth and printing work right away, and there is enough
+  writable space for a normal session.
+- Locking works for the first time: the screen locks when
+  you press Super+Escape, when idle, and before the display
+  turns off after eight minutes.
+- Reporting a broken app is built in. Super+Shift+B shows you
+  exactly what a report would contain before anything is
+  sent.
+- BOS Settings is more reliable across the board: Wi-Fi stays
+  connected, software counts agree, and printers, snapshots,
+  Users, firewall, Bluetooth, and About report properly.
+- Installing is smoother: encrypted installs boot with a
+  single password, Secure Boot installs keep working after
+  updates, and a failed install says so and logs why.
+- breadmon is gone (breadpad's breadman replaces it), and
+  `python-pywal` is no longer installed on new systems.
+
+### How it affects you
+
+- New install or live USB: nothing to do. Everything above
+  is included.
+- Existing install: update as usual, then check
+  [Upgrade notes for 0.6.3](#release-063-upgrade-notes).
+  Two small manual steps may apply to you (terminal color
+  sequences in `~/.zshrc`, and removing `python-pywal`),
+  and the idle-lock fix arrives the next time you save
+  Power settings.
+- Nothing is sent automatically: bug reports go nowhere
+  unless you choose to send them.
+
+<a id="unreleased-section"></a>
 
 ## [Unreleased]
 
@@ -37,7 +99,12 @@ lives in [docs/release-notes.md](docs/release-notes.md).
 Maintainer-only changes since 0.6.3 are listed in
 [docs/release-notes.md](docs/release-notes.md).
 
+<a id="release-063"></a>
+
 ## [0.6.3] - 2026-11-12
+
+Plain-language version: [Latest release at a glance](#latest-at-a-glance)
+at the top of this file.
 
 ### Highlights
 
@@ -161,6 +228,8 @@ Maintainer-only changes since 0.6.3 are listed in
   version/SHA-256 policy before signing registry downloads or
   local overrides.
 
+<a id="release-063-upgrade-notes"></a>
+
 ### Upgrade notes
 
 - Skel changes apply to new accounts only; existing accounts
@@ -179,10 +248,13 @@ Maintainer-only changes since 0.6.3 are listed in
 - The idle-lock fix reaches existing installs the next time
   Power settings are saved in BOS Settings.
 
+<a id="release-063-package-updates"></a>
+
 ### Package updates
 
-Pinned bakery versions from `iso/bread-lockfile.toml`, changed
-since v0.6.2. `breadlock` is a pacman package, not bakery, and
+Every bread-ecosystem app whose pinned version changed since
+v0.6.2, from `iso/bread-lockfile.toml`, with old and new
+versions. `breadlock` is a pacman package, not bakery, and
 has no pin here.
 
 - **bakery** 0.7.12 -> 0.8.2: release tooling fixes, full
@@ -214,7 +286,32 @@ has no pin here.
   breadhelp-tour; help content matches current keybinds and
   bug reporter.
 
+Back to [contents](#toc).
+
+<a id="release-062"></a>
+
 ## [0.6.2] - 2026-09-19
+
+<a id="release-062-plain-terms"></a>
+
+### In plain terms
+
+**What changed**
+
+- The `[breadway]` software repository became signed and
+  verified, boot and session switching stopped flashing a
+  bare console, and the shell got a theming overhaul
+  (vertical bar, new themes, per-monitor colors).
+- breadman was rebuilt, breadclip learned pinning, and
+  breadcrumbs talks to NetworkManager directly. Docking a
+  laptop into external monitors needs no setup.
+
+**How it affects you**
+
+- Update as usual. If you used semantic search, install it
+  again with `bakery install breadsearch`.
+- Wi-Fi passwords are no longer exposed in process lists
+  or shell history.
 
 ### Highlights
 
@@ -315,12 +412,14 @@ has no pin here.
   `dl.breadway.dev/arch` endpoint, trusted by the ISO, the
   live medium, and Calamares installs.
 
+<a id="release-062-package-updates"></a>
+
 ### Package updates
 
-Pinned bakery versions from `iso/bread-lockfile.toml`,
-changed since v0.6.1, verified against both tag lockfiles.
-`breadlock` is a pacman package, not bakery, and has no pin
-here.
+Every bread-ecosystem app whose pinned version changed since
+v0.6.1, from `iso/bread-lockfile.toml` at both tags, with old
+and new versions. `breadlock` is a pacman package, not
+bakery, and has no pin here.
 
 - **bakery** 0.7.3 -> 0.7.12: lockstep with bread-theme;
   failed data-archive downloads no longer abort installs.
@@ -356,6 +455,8 @@ here.
   required (see Changed).
 - **breadsearch** 0.3.2: dropped from the lockfile and
   default install (see Removed).
+
+Back to [contents](#toc).
 
 [Unreleased]: https://github.com/Breadway/bos/compare/v0.6.3...main
 [0.6.3]: https://github.com/Breadway/bos/compare/v0.6.2...v0.6.3
