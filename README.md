@@ -59,9 +59,11 @@ wiring up dotfiles, no per-tool bakery installs.
   swap; ufw firewall (deny-incoming, mDNS allowed). See
   [docs/hardware.md](docs/hardware.md).
 - **Security**: optional full-disk encryption is **LUKS1** (GRUB cannot unlock
-  LUKS2 + Argon2id). Secure Boot is **self-signed Setup Mode only** via
-  `sbctl`, not a Microsoft-signed shim; enrollment is skipped unless the
-  firmware is already in Setup Mode.
+  LUKS2 + Argon2id). Secure Boot is **self-signed** via `sbctl`, not a
+  Microsoft-signed shim: the installer enrolls keys automatically when the
+  firmware is in Setup Mode, and first boot tells you when BOS
+  installed with Secure Boot off. Either way, `sudo bos-secureboot-enable`
+  finishes enrollment later. See [docs/secure-boot.md](docs/secure-boot.md).
 
 ## What ships vs what does not
 
@@ -388,13 +390,19 @@ until `dl.breadway.dev/arch` exists).
 - **Wayland-first**: X11-only apps run through XWayland; a few may misbehave.
 - **Secure Boot**: self-signed only, via `sbctl`; BOS can't ship a
   Microsoft-signed shim (that needs going through Microsoft's own paid UEFI
-  CA process). Post-install enrolls BOS's own keys automatically, but only
-  when the firmware is already in Setup Mode (no vendor keys installed yet);
-  otherwise it's skipped and you can run
-  `sudo sbctl enroll-keys --microsoft && sudo sbctl sign-all -g` yourself
-  later (after clearing your firmware's existing keys, if any). The installer
-  writes both an NVRAM entry and the removable `EFI/BOOT/BOOTX64.EFI` fallback
-  either way.
+  CA process). The live ISO is unsigned, so a machine with factory Secure
+  Boot on must turn it off (or clear its keys) before the USB will boot.
+  Post-install enrolls BOS's own keys automatically when the firmware is
+  already in Setup Mode (no vendor keys installed yet); otherwise BOS
+  installs with Secure Boot off, records that outcome, and first boot
+  shows a notice. To enable it later: clear the Secure Boot keys in
+  firmware setup, boot BOS, run `sudo bos-secureboot-enable` (creates
+  keys if needed, enrolls them plus Microsoft's, signs GRUB and both
+  kernels, and verifies each file), then enable Secure Boot in firmware.
+  `bos-secureboot-enable --status` prints the live state at any time;
+  full walkthrough in [docs/secure-boot.md](docs/secure-boot.md). The
+  installer writes both an NVRAM entry and the removable
+  `EFI/BOOT/BOOTX64.EFI` fallback either way.
 - **Disk encryption**: full-disk LUKS is available on the installer's "Erase
   disk" page (Calamares' own checkbox) and on manually-created partitions;
   BOS ships the matching `cryptsetup`/mkinitcpio/GRUB wiring so an encrypted
@@ -438,7 +446,9 @@ not shipped.
 2. Run `sudo bos-rescue`. It finds the installed btrfs `@` and the ESP,
    prints the devices it will use, and asks `YES` before writing. It can
    `arch-chroot` and/or reinstall GRUB with the same sequence the
-   installer uses (NVRAM + `--removable` + `grub-mkconfig`).
+   installer uses (NVRAM + `--removable` + `grub-mkconfig`). If the target
+   has sbctl keys, it also rebuilds GRUB with the Secure Boot signing
+   flags and re-signs GRUB and the kernels, and says so in its plan.
 3. Manual equivalent, if you would rather type it:
    ```sh
    mount -o subvol=@ /dev/sdXN /mnt
@@ -447,6 +457,13 @@ not shipped.
    grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=BOS --recheck
    grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --recheck
    grub-mkconfig -o /boot/grub/grub.cfg
+   # Secure Boot enrolled machine only: re-sign, or it will not boot
+   # with Secure Boot on (skip this if /var/lib/sbctl/keys is absent):
+   sbctl sign -s /boot/efi/EFI/BOS/grubx64.efi
+   sbctl sign -s /boot/efi/EFI/BOOT/BOOTX64.EFI
+   sbctl sign -s /boot/vmlinuz-linux
+   sbctl sign -s /boot/vmlinuz-linux-lts   # if installed
+   sbctl sign-all -g
    ```
 
 **Firmware shows “no boot device”:** select `EFI/BOOT/BOOTX64.EFI` from the

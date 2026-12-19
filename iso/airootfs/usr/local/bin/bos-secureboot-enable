@@ -1,0 +1,257 @@
+#!/bin/bash
+# bos-secureboot-enable: guided Secure Boot enrollment for BOS.
+#
+# The installer enrolls Secure Boot keys automatically only when the
+# firmware was already in Setup Mode (no vendor PK) at install time. On a
+# factory machine that is never true, so this helper is the one-command
+# path afterwards: it checks the firmware state, creates keys if needed,
+# enrolls them (plus Microsoft's, so dual-boot Windows and fwupd capsule
+# updates still verify), signs GRUB + kernels, and verifies every boot
+# file. Safe to re-run: an already-enrolled, fully signed system is a no-op
+# besides verification.
+#
+# Usage:
+#   bos-secureboot-enable            enroll/sign (via sudo if needed)
+#   bos-secureboot-enable --status   read-only key=value state for scripts
+#   bos-secureboot-enable --dry-run  print the plan, change nothing
+set -uo pipefail
+
+SBCTL="${BOS_SBCTL_BIN:-sbctl}"
+ESP_DIR="${BOS_ESP_DIR:-/boot/efi}"
+BOOT_DIR="${BOS_BOOT_DIR:-/boot}"
+KEYS_DIR="${BOS_SBCTL_KEYS_DIR:-/var/lib/sbctl/keys}"
+SYSFS_EFI="${BOS_SYSFS_EFI:-/sys/firmware/efi}"
+
+MODE="enable"
+case "${1:-}" in
+    --status) MODE="status" ;;
+    --dry-run) MODE="dry-run" ;;
+    --help|-h)
+        cat <<'EOF'
+Usage: bos-secureboot-enable [--status|--dry-run]
+
+  (no flag)   Enroll Secure Boot keys and sign GRUB + kernels, then verify.
+              Needs: UEFI firmware in Setup Mode (no vendor keys). If your
+              firmware still has factory keys, this prints the exact
+              firmware steps instead of failing obscurely.
+  --status    Print state=... key=value lines. Read-only, no sudo.
+  --dry-run   Print what would run. Changes nothing.
+EOF
+        exit 0 ;;
+    "") ;;
+    *) echo "bos-secureboot-enable: unknown argument '$1' (try --help)" >&2; exit 2 ;;
+esac
+
+boot_files() {
+    local f
+    for f in \
+        "$ESP_DIR/EFI/BOS/grubx64.efi" \
+        "$ESP_DIR/EFI/BOOT/BOOTX64.EFI" \
+        "$BOOT_DIR/vmlinuz-linux" \
+        "$BOOT_DIR/vmlinuz-linux-lts"; do
+        [[ -f "$f" ]] && printf '%s\n' "$f"
+    done
+}
+
+keys_present() {
+    [[ -d "$KEYS_DIR" ]] || return 1
+    [[ -n "$(find "$KEYS_DIR" -name '*.key' -print -quit 2>/dev/null)" ]]
+}
+
+# Populates SETUP_MODE / SECURE_BOOT as true|false|unknown from sbctl.
+read_sbctl_status() {
+    SETUP_MODE="unknown"
+    SECURE_BOOT="unknown"
+    command -v "$SBCTL" >/dev/null 2>&1 || return 1
+    local raw setup secure
+    raw="$("$SBCTL" status --json 2>/dev/null)" || return 1
+    setup="$(printf '%s' "$raw" | python3 -c \
+        'import json,sys; print(str(json.load(sys.stdin).get("setup_mode", False)).lower())' 2>/dev/null)" || setup=""
+    secure="$(printf '%s' "$raw" | python3 -c \
+        'import json,sys; print(str(json.load(sys.stdin).get("secure_boot", False)).lower())' 2>/dev/null)" || secure=""
+    [[ "$setup" == "true" || "$setup" == "false" ]] && SETUP_MODE="$setup"
+    [[ "$secure" == "true" || "$secure" == "false" ]] && SECURE_BOOT="$secure"
+    [[ "$SETUP_MODE" != "unknown" || "$SECURE_BOOT" != "unknown" ]]
+}
+
+# signed=yes|no|unknown over the boot files that exist.
+signature_state() {
+    local any=0 f
+    while IFS= read -r f; do
+        any=1
+        if ! "$SBCTL" verify "$f" >/dev/null 2>&1; then
+            echo "no"; return 0
+        fi
+    done < <(boot_files)
+    if [[ "$any" == "1" ]]; then echo "yes"; else echo "unknown"; fi
+}
+
+derive_state() {
+    if [[ ! -d "$SYSFS_EFI" ]]; then
+        echo "bios"
+    elif [[ "$SETUP_MODE" == "true" ]]; then
+        echo "setup-mode"
+    elif [[ "$SETUP_MODE" == "unknown" && "$SECURE_BOOT" == "unknown" ]]; then
+        echo "unknown"
+    elif [[ "$SECURE_BOOT" == "true" ]]; then
+        echo "enrolled"
+    else
+        echo "off"
+    fi
+}
+
+print_status() {
+    local state signed keys
+    state="$(derive_state)"
+    if keys_present; then keys="true"; else keys="false"; fi
+    signed="$(signature_state)"
+    printf 'state=%s\n' "$state"
+    printf 'setup_mode=%s\n' "$SETUP_MODE"
+    printf 'secure_boot=%s\n' "$SECURE_BOOT"
+    printf 'keys_present=%s\n' "$keys"
+    printf 'signed=%s\n' "$signed"
+}
+
+run() {
+    if [[ "$MODE" == "dry-run" ]]; then
+        printf '[dry-run] %s\n' "$*"
+    else
+        echo "+ $*"
+        "$@"
+    fi
+}
+
+sign_boot_files() {
+    local failed=0 f
+    while IFS= read -r f; do
+        run "$SBCTL" sign -s "$f" || { echo "WARN: could not save/sign $f" >&2; failed=1; }
+    done < <(boot_files)
+    run "$SBCTL" sign-all -g || { echo "WARN: sbctl sign-all -g failed" >&2; failed=1; }
+    return $failed
+}
+
+verify_boot_files() {
+    local failed=0 f
+    while IFS= read -r f; do
+        if [[ "$MODE" == "dry-run" ]]; then
+            printf '[dry-run] %s verify %s\n' "$SBCTL" "$f"
+        elif "$SBCTL" verify "$f" >/dev/null 2>&1; then
+            echo "verified: $f"
+        else
+            echo "NOT VERIFIED (unsigned?): $f" >&2
+            failed=1
+        fi
+    done < <(boot_files)
+    return $failed
+}
+
+print_off_guidance() {
+    cat <<'EOF'
+
+Secure Boot cannot be enrolled yet: your firmware still has its factory
+keys. BOS cannot replace them from inside the OS. Do this once:
+
+  1. Reboot into your firmware setup (usually Del, F2, or F10 at boot).
+  2. Find Secure Boot settings. Choose the option to clear/erase the
+     Secure Boot keys (wording varies: "Erase Secure Boot keys",
+     "Clear PK", "Setup Mode", or resetting keys to "Other"/"Custom"
+     with no keys enrolled). Save and exit.
+     Note: on a dual-boot Windows disk this can make BitLocker ask for
+     its recovery key on next Windows boot.
+  3. Boot back into BOS and run: sudo bos-secureboot-enable
+  4. Reboot into firmware setup again and set Secure Boot to Enabled.
+
+Until then BOS boots fine with Secure Boot off; nothing is broken.
+EOF
+}
+
+main() {
+    if [[ "$MODE" == "status" ]]; then
+        read_sbctl_status || true
+        print_status
+        return 0
+    fi
+
+    if [[ "$MODE" != "dry-run" && "${EUID:-$(id -u)}" != "0" && "${BOS_SECUREBOOT_REEXEC:-0}" != "1" ]]; then
+        if command -v sudo >/dev/null 2>&1; then
+            exec env BOS_SECUREBOOT_REEXEC=1 sudo -- "$0" "$@"
+        fi
+        echo "ERROR: must run as root (try: sudo bos-secureboot-enable)" >&2
+        return 1
+    fi
+
+    if [[ ! -d "$SYSFS_EFI" ]]; then
+        echo "This system booted via BIOS/CSM, not UEFI. Secure Boot does not apply." >&2
+        return 1
+    fi
+    if ! command -v "$SBCTL" >/dev/null 2>&1; then
+        echo "ERROR: sbctl not found. Install it first: sudo pacman -S sbctl" >&2
+        return 1
+    fi
+
+    read_sbctl_status || true
+    local state
+    state="$(derive_state)"
+    echo "Firmware: Setup Mode=$SETUP_MODE Secure Boot=$SECURE_BOOT (state: $state)"
+
+    case "$state" in
+        enrolled)
+            echo "Secure Boot keys are already enrolled."
+            if ! keys_present; then
+                echo "ERROR: enrolled in firmware, but the signing keys are missing from $KEYS_DIR." >&2
+                echo "New signatures cannot be made until you re-enroll: clear the Secure Boot" >&2
+                echo "keys in firmware setup (Setup Mode), boot BOS, then run this again." >&2
+                return 1
+            fi
+            if [[ "$(signature_state)" == "yes" ]]; then
+                verify_boot_files || return 1
+                if [[ "$MODE" == "dry-run" ]]; then
+                    echo "[dry-run] Enrolled and every boot file verified. Nothing to do."
+                else
+                    echo "Secure Boot: enrolled and every boot file verified. Nothing to do."
+                fi
+                return 0
+            fi
+            echo "Some boot files are unsigned; signing them now."
+            sign_boot_files || return 1
+            verify_boot_files || return 1
+            ;;
+        setup-mode)
+            if ! keys_present; then
+                run "$SBCTL" create-keys || return 1
+            fi
+            run "$SBCTL" enroll-keys --microsoft || return 1
+            sign_boot_files || return 1
+            verify_boot_files || return 1
+            ;;
+        off)
+            print_off_guidance
+            return 1
+            ;;
+        unknown)
+            echo "ERROR: could not read Secure Boot state from sbctl." >&2
+            echo "Run 'sudo sbctl status' and check firmware/efivars access." >&2
+            return 1
+            ;;
+        bios)
+            return 1
+            ;;
+    esac
+
+    if [[ "$MODE" == "dry-run" ]]; then
+        echo "[dry-run] No changes made."
+    else
+        cat <<'EOF'
+
+Secure Boot keys enrolled and boot files signed + verified.
+
+Next: reboot into firmware setup and make sure Secure Boot is Enabled,
+then reboot normally. Back up your keys (/var/lib/sbctl/keys) somewhere
+safe: kernel/GRUB updates are signed with them, and losing them means
+Secure Boot must be re-enrolled.
+EOF
+    fi
+    return 0
+}
+
+main "$@"

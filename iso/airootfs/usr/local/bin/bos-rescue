@@ -6,6 +6,9 @@
 # post-install.sh / README Recovery:
 #   UEFI: grub-install NVRAM + --removable, then grub-mkconfig
 #   BIOS: grub-install i386-pc onto the disk hosting /
+# If the target has sbctl keys, GRUB is rebuilt with the Secure Boot
+# signing flags post-install uses and re-signed afterwards, so a rescue
+# on an enrolled machine does not strand it unsigned.
 #
 # Broken GRUB is recovered with this script. A broken update can boot a
 # temporary writable GRUB snapshot; run bos-restore-snapshot <number> from
@@ -345,6 +348,15 @@ print_plan() {
     if [[ "$ROOT_ENCRYPTED" == "1" ]]; then
         info "root is LUKS (grub-install will include cryptodisk modules)"
     fi
+    # Only claim anything about target keys once mounted (live) or on the
+    # installed root itself; pre-mount $MNT is just an empty path.
+    if [[ -d /sys/firmware/efi && ( "$MOUNTED_ROOT" == "1" || "${MNT:-}" == "/" ) ]]; then
+        if [[ -d "${MNT}/var/lib/sbctl/keys" ]]; then
+            info "secure boot: sbctl keys found in target (GRUB rebuilt signed and re-signed)"
+        else
+            info "secure boot: no sbctl keys in target (GRUB installed unsigned; Secure Boot must stay off)"
+        fi
+    fi
     echo >&2
     info "A grub-btrfs snapshot boot is temporary; run bos-restore-snapshot <number> to keep it."
     info "Use this helper to repair a broken GRUB."
@@ -378,7 +390,16 @@ run_in_target() {
 }
 
 grub_commands_preview() {
-    if [[ -d /sys/firmware/efi ]]; then
+    if [[ -d /sys/firmware/efi && -d "${MNT:-}/var/lib/sbctl/keys" ]]; then
+        cat <<'EOF' >&2
+  grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=BOS --recheck \
+      --disable-shim-lock --sbat /usr/share/grub/sbat.csv --modules="<boot modules>"
+  grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --recheck \
+      --disable-shim-lock --sbat /usr/share/grub/sbat.csv --modules="<boot modules>"
+  grub-mkconfig -o /boot/grub/grub.cfg
+  sbctl sign -s <grub copies + kernels> && sbctl sign-all -g
+EOF
+    elif [[ -d /sys/firmware/efi ]]; then
         cat <<'EOF' >&2
   grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=BOS --recheck
   grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --recheck
@@ -426,20 +447,34 @@ if ! command -v grub-install >/dev/null; then
     echo "ERROR: grub-install not found in the installed system" >&2
     exit 1
 fi
-CRYPT_MODULES=()
-[[ "$ROOT_ENCRYPTED" == "1" ]] && CRYPT_MODULES=(--modules="cryptodisk luks luks2")
+SB_KEYS=0
+if [[ -d /sys/firmware/efi && -d /var/lib/sbctl/keys ]] && command -v sbctl >/dev/null; then
+    SB_KEYS=1
+fi
+GRUB_FLAGS=()
+if [[ "$SB_KEYS" == "1" ]]; then
+    GRUB_MODULES=(
+        all_video btrfs cat configfile cryptodisk echo fat font gfxterm
+        gcry_rijndael gcry_sha1 gcry_sha256 gcry_sha512 halt linux ls luks luks2
+        normal part_gpt part_msdos png reboot search search_fs_uuid tpm
+    )
+    [[ "$ROOT_ENCRYPTED" == "1" ]] && GRUB_MODULES+=(gcry_rmd160)
+    GRUB_FLAGS+=(--disable-shim-lock --sbat /usr/share/grub/sbat.csv --modules="${GRUB_MODULES[*]}")
+elif [[ "$ROOT_ENCRYPTED" == "1" ]]; then
+    GRUB_FLAGS+=(--modules="cryptodisk luks luks2")
+fi
 if [[ -d /sys/firmware/efi ]]; then
     grub-install --target=x86_64-efi --efi-directory=/boot/efi \
-        --bootloader-id=BOS --recheck "${CRYPT_MODULES[@]}" \
+        --bootloader-id=BOS --recheck "${GRUB_FLAGS[@]}" \
         || echo "WARN: grub-install (nvram) failed"
     grub-install --target=x86_64-efi --efi-directory=/boot/efi \
-        --removable --recheck "${CRYPT_MODULES[@]}" \
+        --removable --recheck "${GRUB_FLAGS[@]}" \
         || echo "WARN: grub-install (removable) failed"
 else
     ROOT_DEV="$(findmnt -no SOURCE / | sed 's/\[.*\]//')"
     ROOT_DISK="$(lsblk -no pkname "$ROOT_DEV" 2>/dev/null)"
     if [[ -n "$ROOT_DISK" ]]; then
-        grub-install --target=i386-pc --recheck "${CRYPT_MODULES[@]}" "/dev/$ROOT_DISK" \
+        grub-install --target=i386-pc --recheck "${GRUB_FLAGS[@]}" "/dev/$ROOT_DISK" \
             || echo "WARN: grub-install (BIOS) failed"
     else
         echo "WARN: could not determine the disk hosting /; BIOS grub-install skipped"
@@ -449,6 +484,20 @@ if command -v grub-mkconfig >/dev/null; then
     grub-mkconfig -o /boot/grub/grub.cfg || echo "WARN: grub-mkconfig failed"
 else
     echo "WARN: grub-mkconfig not found"
+fi
+if [[ "$SB_KEYS" == "1" ]]; then
+    for boot_file in \
+        /boot/efi/EFI/BOS/grubx64.efi \
+        /boot/efi/EFI/BOOT/BOOTX64.EFI \
+        /boot/vmlinuz-linux \
+        /boot/vmlinuz-linux-lts; do
+        if [[ -f "$boot_file" ]]; then
+            sbctl sign -s "$boot_file" \
+                || echo "WARN: sbctl could not save and sign $boot_file"
+        fi
+    done
+    sbctl sign-all -g || echo "WARN: sbctl sign-all -g failed"
+    echo "Secure Boot: GRUB rebuilt with signing flags and re-signed (keys in /var/lib/sbctl/keys)."
 fi
 EOS
 )"
@@ -533,23 +582,51 @@ if [[ "$ROOT_ENCRYPTED" == "1" ]] && [[ -f /etc/default/grub ]] \
     echo 'GRUB_ENABLE_CRYPTODISK=y' >> /etc/default/grub \
         || echo "WARN: adding GRUB_ENABLE_CRYPTODISK failed"
 fi
-CRYPT_MODULES=()
-[[ "$ROOT_ENCRYPTED" == "1" ]] && CRYPT_MODULES=(--modules="cryptodisk luks luks2")
+SB_KEYS=0
+if [[ -d /sys/firmware/efi && -d /var/lib/sbctl/keys ]] && command -v sbctl >/dev/null; then
+    SB_KEYS=1
+fi
+GRUB_FLAGS=()
+if [[ "$SB_KEYS" == "1" ]]; then
+    GRUB_MODULES=(
+        all_video btrfs cat configfile cryptodisk echo fat font gfxterm
+        gcry_rijndael gcry_sha1 gcry_sha256 gcry_sha512 halt linux ls luks luks2
+        normal part_gpt part_msdos png reboot search search_fs_uuid tpm
+    )
+    [[ "$ROOT_ENCRYPTED" == "1" ]] && GRUB_MODULES+=(gcry_rmd160)
+    GRUB_FLAGS+=(--disable-shim-lock --sbat /usr/share/grub/sbat.csv --modules="${GRUB_MODULES[*]}")
+elif [[ "$ROOT_ENCRYPTED" == "1" ]]; then
+    GRUB_FLAGS+=(--modules="cryptodisk luks luks2")
+fi
 if [[ -d /sys/firmware/efi ]]; then
     grub-install --target=x86_64-efi --efi-directory=/boot/efi \
-        --bootloader-id=BOS --recheck "${CRYPT_MODULES[@]}" \
+        --bootloader-id=BOS --recheck "${GRUB_FLAGS[@]}" \
         || echo "WARN: grub-install (nvram) failed"
     grub-install --target=x86_64-efi --efi-directory=/boot/efi \
-        --removable --recheck "${CRYPT_MODULES[@]}" \
+        --removable --recheck "${GRUB_FLAGS[@]}" \
         || echo "WARN: grub-install (removable) failed"
 else
     ROOT_DISK="$(lsblk -no pkname "$ROOT_SRC" 2>/dev/null)"
     if [[ -n "$ROOT_DISK" ]]; then
-        grub-install --target=i386-pc --recheck "${CRYPT_MODULES[@]}" "/dev/$ROOT_DISK" \
+        grub-install --target=i386-pc --recheck "${GRUB_FLAGS[@]}" "/dev/$ROOT_DISK" \
             || echo "WARN: grub-install (BIOS) failed"
     fi
 fi
 grub-mkconfig -o /boot/grub/grub.cfg || echo "WARN: grub-mkconfig failed"
+if [[ "$SB_KEYS" == "1" ]]; then
+    for boot_file in \
+        /boot/efi/EFI/BOS/grubx64.efi \
+        /boot/efi/EFI/BOOT/BOOTX64.EFI \
+        /boot/vmlinuz-linux \
+        /boot/vmlinuz-linux-lts; do
+        if [[ -f "$boot_file" ]]; then
+            sbctl sign -s "$boot_file" \
+                || echo "WARN: sbctl could not save and sign $boot_file"
+        fi
+    done
+    sbctl sign-all -g || echo "WARN: sbctl sign-all -g failed"
+    echo "Secure Boot: GRUB rebuilt with signing flags and re-signed (keys in /var/lib/sbctl/keys)."
+fi
 EOS
 )"
         MNT="$old_mnt"

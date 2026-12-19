@@ -202,6 +202,67 @@ PY
     fi
 fi
 
+# ---------------------------------------------------------------------------
+# Secure Boot: surface what the installer did. post-install.sh records the
+# outcome (enrolled / skipped-not-setup-mode / signing-failed / bios) to
+# /var/lib/bos/secure-boot.state; fall back to bos-secureboot-enable --status
+# when the file is absent (upgraded systems). Only nag when the user must
+# act: Secure Boot off, or enrollment that failed during install.
+# ---------------------------------------------------------------------------
+SB_HINT="$STATE_DIR/secureboot-hint.json"
+SB_STATE=""
+if [[ -r /var/lib/bos/secure-boot.state ]]; then
+    SB_STATE="$(sed -n 's/^state=//p' /var/lib/bos/secure-boot.state | head -n1)"
+fi
+if [[ -z "$SB_STATE" ]] && command -v bos-secureboot-enable >/dev/null 2>&1; then
+    SB_STATE="$(bos-secureboot-enable --status 2>/dev/null | sed -n 's/^state=//p' | head -n1)"
+fi
+case "$SB_STATE" in
+    enrolled)
+        cat >"$SB_HINT" <<EOF
+{
+  "state": "enrolled",
+  "message": "Secure Boot keys are enrolled and GRUB/kernels are signed. Updates re-sign automatically.",
+  "command": "bos-secureboot-enable --status",
+  "offered_at": "$(iso_now)"
+}
+EOF
+        ;;
+    signing-failed)
+        cat >"$SB_HINT" <<EOF
+{
+  "state": "signing-failed",
+  "message": "Secure Boot enrollment or signing failed during install. Finish it with bos-secureboot-enable.",
+  "command": "bos-secureboot-enable",
+  "offered_at": "$(iso_now)"
+}
+EOF
+        notify "Secure Boot signing failed during install. Open a terminal and run: bos-secureboot-enable" critical
+        ;;
+    setup-mode)
+        cat >"$SB_HINT" <<EOF
+{
+  "state": "setup-mode",
+  "message": "Firmware is in Setup Mode but no Secure Boot keys are enrolled. Enroll with bos-secureboot-enable, then enable Secure Boot in firmware.",
+  "command": "bos-secureboot-enable",
+  "offered_at": "$(iso_now)"
+}
+EOF
+        notify "Secure Boot keys are not enrolled yet. Run bos-secureboot-enable in a terminal, then enable Secure Boot in firmware setup." normal
+        ;;
+    off|skipped-not-setup-mode)
+        cat >"$SB_HINT" <<EOF
+{
+  "state": "off",
+  "message": "BOS installed with Secure Boot off because the firmware still has factory keys. To enable: clear the Secure Boot keys in firmware setup, boot BOS, then run bos-secureboot-enable.",
+  "command": "bos-secureboot-enable",
+  "offered_at": "$(iso_now)"
+}
+EOF
+        notify "Secure Boot is off. To turn it on: clear Secure Boot keys in firmware setup, reboot into BOS, then run bos-secureboot-enable in a terminal." normal
+        ;;
+esac
+
 # Mark done even if every probe was a no-op; do not nag next login.
 printf '%s\n' "$(iso_now)" >"$FLAG" 2>/dev/null || true
 exit 0

@@ -67,6 +67,7 @@ check "breadhelp content installed" \
     "[ -d /usr/local/share/breadhelp/content ] || [ -d \"\$HOME/.local/share/breadhelp/content\" ]"
 check "bos-netcheck present" "command -v bos-netcheck"
 check "bos-rescue present" "command -v bos-rescue"
+check "bos-secureboot-enable present" "command -v bos-secureboot-enable"
 check "bos-first-boot present" "command -v bos-first-boot"
 check "bos-nvidia-setup present" "command -v bos-nvidia-setup"
 if pacman -Qq nvidia >/dev/null 2>&1; then
@@ -127,6 +128,20 @@ echo "== bootloader (EFI) =="
 check "GRUB EFI binary present" \
     "[ -f /boot/efi/EFI/BOS/grubx64.efi ] || [ -f /boot/efi/EFI/BOOT/BOOTX64.EFI ]"
 check "grub.cfg present" "[ -f /boot/grub/grub.cfg ]"
+if [[ -r /var/lib/bos/secure-boot.state ]]; then
+    SB_STATE="$(sed -n 's/^state=//p' /var/lib/bos/secure-boot.state | head -n1)"
+    note "secure boot installer state: ${SB_STATE:-unknown} (bos-secureboot-enable --status for live state)"
+    if [[ "$SB_STATE" == "enrolled" ]]; then
+        if sudo -n true 2>/dev/null; then
+            check "secure boot fallback GRUB verifies" \
+                "sudo -n sbctl verify /boot/efi/EFI/BOOT/BOOTX64.EFI >/dev/null 2>&1"
+        else
+            note "secure boot enrolled; run 'sudo sbctl verify /boot/efi/EFI/BOOT/BOOTX64.EFI' with sudo to verify signatures"
+        fi
+    fi
+else
+    note "no /var/lib/bos/secure-boot.state (pre-state-recording install?): skipping secure boot state check"
+fi
 ROOT_DEVICE="$(findmnt -no SOURCE / | sed 's/\[.*\]//')"
 if [[ "$(lsblk -no TYPE "$ROOT_DEVICE" 2>/dev/null)" == "crypt" ]]; then
     check "encrypted root has an initramfs unlock parameter" \
