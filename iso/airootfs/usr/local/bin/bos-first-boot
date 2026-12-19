@@ -240,9 +240,11 @@ EOF
         notify "Secure Boot signing failed during install. Open a terminal and run: bos-secureboot-enable" critical
         ;;
     setup-mode)
+        # Hint state vocabulary is enrolled|off|signing-failed (BSET-162);
+        # keep the Setup Mode guidance but surface it as "off".
         cat >"$SB_HINT" <<EOF
 {
-  "state": "setup-mode",
+  "state": "off",
   "message": "Firmware is in Setup Mode but no Secure Boot keys are enrolled. Enroll with bos-secureboot-enable, then enable Secure Boot in firmware.",
   "command": "bos-secureboot-enable",
   "offered_at": "$(iso_now)"

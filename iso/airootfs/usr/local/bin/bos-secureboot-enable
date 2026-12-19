@@ -121,6 +121,62 @@ run() {
     fi
 }
 
+# Rebuild both GRUB EFI copies with the Secure Boot verifier policy and
+# embedded modules post-install.sh uses when it detects Setup Mode. A GRUB
+# installed with Secure Boot off was built without these flags (no
+# --disable-shim-lock, no SBAT, no explicit module list); signing that
+# binary can produce a GRUB that refuses to boot with Secure Boot enabled
+# (BOS-24 / PR #54). Must run before sign_boot_files.
+rebuild_grub_for_secureboot() {
+    local modules="all_video btrfs cat configfile cryptodisk echo fat font gfxterm gcry_rijndael gcry_sha1 gcry_sha256 gcry_sha512 halt linux ls luks luks2 normal part_gpt part_msdos png reboot search search_fs_uuid tpm"
+    # Match post-install.sh: encrypted root needs gcry_rmd160 too.
+    if command -v findmnt >/dev/null 2>&1 && command -v lsblk >/dev/null 2>&1; then
+        local root_src
+        root_src="$(findmnt -no SOURCE / 2>/dev/null | sed 's/\[.*\]//')"
+        if [[ -n "$root_src" && "$(lsblk -no TYPE "$root_src" 2>/dev/null)" == "crypt" ]]; then
+            modules+=" gcry_rmd160"
+        fi
+    fi
+    local -a flags=(
+        --disable-shim-lock
+        --sbat /usr/share/grub/sbat.csv
+        --modules="$modules"
+    )
+    if [[ "$MODE" == "dry-run" ]]; then
+        echo "[dry-run] would rebuild GRUB with Secure Boot flags (both copies):"
+        run grub-install --target=x86_64-efi --efi-directory="$ESP_DIR" \
+            --bootloader-id=BOS --recheck "${flags[@]}"
+        run grub-install --target=x86_64-efi --efi-directory="$ESP_DIR" \
+            --removable --recheck "${flags[@]}"
+        run grub-mkconfig -o "$BOOT_DIR/grub/grub.cfg"
+        return 0
+    fi
+    if ! command -v grub-install >/dev/null 2>&1; then
+        echo "ERROR: grub-install not found; cannot rebuild GRUB for Secure Boot." >&2
+        return 1
+    fi
+    echo "Rebuilding both GRUB copies with Secure Boot flags before signing."
+    run grub-install --target=x86_64-efi --efi-directory="$ESP_DIR" \
+        --bootloader-id=BOS --recheck "${flags[@]}" || {
+        echo "ERROR: grub-install (NVRAM copy) failed; not signing GRUB." >&2
+        return 1
+    }
+    run grub-install --target=x86_64-efi --efi-directory="$ESP_DIR" \
+        --removable --recheck "${flags[@]}" || {
+        echo "ERROR: grub-install (removable copy) failed; not signing GRUB." >&2
+        return 1
+    }
+    if ! command -v grub-mkconfig >/dev/null 2>&1; then
+        echo "ERROR: grub-mkconfig not found; cannot rebuild grub.cfg for Secure Boot." >&2
+        return 1
+    fi
+    run grub-mkconfig -o "$BOOT_DIR/grub/grub.cfg" || {
+        echo "ERROR: grub-mkconfig failed; not signing GRUB." >&2
+        return 1
+    }
+    return 0
+}
+
 sign_boot_files() {
     local failed=0 f
     while IFS= read -r f; do
@@ -212,7 +268,8 @@ main() {
                 fi
                 return 0
             fi
-            echo "Some boot files are unsigned; signing them now."
+            echo "Some boot files are unsigned; rebuilding GRUB with Secure Boot flags and signing them now."
+            rebuild_grub_for_secureboot || return 1
             sign_boot_files || return 1
             verify_boot_files || return 1
             ;;
@@ -221,6 +278,7 @@ main() {
                 run "$SBCTL" create-keys || return 1
             fi
             run "$SBCTL" enroll-keys --microsoft || return 1
+            rebuild_grub_for_secureboot || return 1
             sign_boot_files || return 1
             verify_boot_files || return 1
             ;;

@@ -67,9 +67,17 @@ against the keys on disk.
    sudo bos-secureboot-enable
    ```
 
-   This creates keys if needed, enrolls them plus Microsoft's, signs both
-   GRUB copies and every kernel (`linux` and `linux-lts`), and verifies
-   each file. It is safe to re-run.
+   This creates keys if needed, enrolls them plus Microsoft's, rebuilds
+   both GRUB copies (NVRAM entry and removable fallback) with the Setup
+   Mode flags (`--disable-shim-lock`, `--sbat /usr/share/grub/sbat.csv`,
+   explicit modules), signs both GRUB copies and every kernel (`linux`
+   and `linux-lts`), and verifies each file. It is safe to re-run.
+
+   The rebuild matters because installs done outside Setup Mode (with
+   Secure Boot off) built GRUB without those flags: no
+   `--disable-shim-lock`, no SBAT, and no explicit module list. Signing
+   that plain GRUB can produce a binary that refuses to boot once Secure
+   Boot is enabled, so `bos-secureboot-enable` rebuilds it before signing.
 3. Reboot into firmware setup and set Secure Boot to **Enabled**.
 4. Boot BOS normally. Confirm with `bos-secureboot-enable --status`
    (`state=enrolled`, `signed=yes`).
@@ -92,11 +100,18 @@ machine does not leave it unsigned. With no keys present it installs an
 unsigned GRUB and says so: use that machine with Secure Boot off, or
 enroll afterwards with `bos-secureboot-enable`.
 
-The installer records what it did to `/var/lib/bos/secure-boot.state`.
-On first login, BOS reads it (or `bos-secureboot-enable --status`) and
-shows a notice only when you need to act: Secure Boot off, or signing
-that failed during install. The same state is kept in
-`~/.local/state/bos/secureboot-hint.json` for Settings and scripts.
+The installer records what it did to `/var/lib/bos/secure-boot.state`
+(`enrolled`, `skipped-not-setup-mode`, `signing-failed`, or `bios`). On
+first login, BOS reads it (or `bos-secureboot-enable --status`) and shows
+a notice only when you need to act: Secure Boot off, or signing that
+failed during install. The same state is kept in
+`~/.local/state/bos/secureboot-hint.json` for Settings and scripts. The
+hint JSON `state` field uses only `enrolled`, `off`, or `signing-failed`
+(BSET-162): both installer `skipped-not-setup-mode` and helper
+`setup-mode` map to `off`, while the message still tells you to put
+firmware in Setup Mode and run `bos-secureboot-enable`.
+`bos-secureboot-enable --status` and `/var/lib/bos/secure-boot.state`
+keep their own `setup-mode` and `skipped-not-setup-mode` values.
 
 ## Manual equivalent
 
@@ -105,6 +120,15 @@ that failed during install. The same state is kept in
 ```sh
 sudo sbctl create-keys                       # skip if keys already exist
 sudo sbctl enroll-keys --microsoft           # firmware must be in Setup Mode
+GRUB_MODULES="all_video btrfs cat configfile cryptodisk echo fat font gfxterm gcry_rijndael gcry_sha1 gcry_sha256 gcry_sha512 halt linux ls luks luks2 normal part_gpt part_msdos png reboot search search_fs_uuid tpm"
+# add gcry_rmd160 to GRUB_MODULES if / is LUKS
+sudo grub-install --target=x86_64-efi --efi-directory=/boot/efi \
+    --bootloader-id=BOS --recheck --disable-shim-lock \
+    --sbat /usr/share/grub/sbat.csv --modules="$GRUB_MODULES"
+sudo grub-install --target=x86_64-efi --efi-directory=/boot/efi \
+    --removable --recheck --disable-shim-lock \
+    --sbat /usr/share/grub/sbat.csv --modules="$GRUB_MODULES"
+sudo grub-mkconfig -o /boot/grub/grub.cfg
 sudo sbctl sign -s /boot/efi/EFI/BOS/grubx64.efi
 sudo sbctl sign -s /boot/efi/EFI/BOOT/BOOTX64.EFI
 sudo sbctl sign -s /boot/vmlinuz-linux
