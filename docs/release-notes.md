@@ -10,7 +10,10 @@ verified belongs here.
 
 Refresh the `[Unreleased]` section of `CHANGELOG.md` as
 user-facing work lands, in Keep a Changelog categories, then
-rename it to the release tag (with date) at tag time. Package
+rename it to the release tag (with date) at tag time. At tag
+time, also replace the top Latest-release-at-a-glance block in
+`CHANGELOG.md` with the new release's plain-language summary,
+and update the Contents links and their anchors. Package
 version pairs come from `iso/bread-lockfile.toml` at the two
 tags being compared; check them against both tags, not from
 memory. Keep bullets short, state each fact once, and put
