@@ -40,4 +40,45 @@ Presentation {
             }
         }
     }
+
+    Slide {
+        anchors.fill: parent
+
+        Rectangle {
+            anchors.fill: parent
+            color: "#2e3440"
+
+            Column {
+                anchors.centerIn: parent
+                spacing: 20
+                width: parent.width * 0.8
+
+                Text {
+                    text: "Secure Boot"
+                    color: "#eceff4"
+                    font.pointSize: 28
+                    font.bold: true
+                    anchors.horizontalCenter: parent.horizontalCenter
+                }
+
+                Text {
+                    text: "If your firmware was in Setup Mode (Secure Boot keys cleared) before this install, BOS enrolls its own Secure Boot keys automatically and keeps GRUB and kernels signed across updates."
+                    color: "#88c0d0"
+                    font.pointSize: 16
+                    wrapMode: Text.WordWrap
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                }
+
+                Text {
+                    text: "Otherwise BOS installs with Secure Boot off. After installing, clear the Secure Boot keys in firmware setup, boot BOS, and run: sudo bos-secureboot-enable"
+                    color: "#616e88"
+                    font.pointSize: 12
+                    wrapMode: Text.WordWrap
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                }
+            }
+        }
+    }
 }

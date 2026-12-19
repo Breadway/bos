@@ -35,6 +35,7 @@ file_permissions=(
     ["/usr/local/bin/bos-restore-snapshot"]="0:0:755"
     ["/usr/lib/systemd/systemd-bos-snapshot-overlay"]="0:0:755"
     ["/usr/local/bin/bos-first-boot"]="0:0:755"
+    ["/usr/local/bin/bos-secureboot-enable"]="0:0:755"
     ["/usr/local/bin/bos-nvidia-setup"]="0:0:755"
     ["/usr/local/bin/bos-enable-bakery-user-units"]="0:0:755"
 )

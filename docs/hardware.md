@@ -73,6 +73,10 @@ and snapshots below 50% of filesystem space.
 
 If the system will not boot (lost EFI entry / broken GRUB), boot the live
 ISO and run `sudo bos-rescue`. It mounts `@` + the ESP and offers the same
-`grub-install` NVRAM + `--removable` sequence as `post-install.sh`.
+`grub-install` NVRAM + `--removable` sequence as `post-install.sh`. When
+the target has sbctl keys, it rebuilds GRUB with the Secure Boot signing
+flags and re-signs GRUB and the kernels afterwards.
 
-See the README Recovery section for the snapshot restore flow.
+See the README Recovery section for the snapshot restore flow, and
+[secure-boot.md](secure-boot.md) for Secure Boot enrollment, checking
+state with `bos-secureboot-enable --status`, and key backup.

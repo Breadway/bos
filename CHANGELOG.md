@@ -82,12 +82,24 @@ every updated app with its old and new version.
 - breadbug, breadbug-gui, and breadbug-launch are now baked into
   the ISO, so the bug reporter behind Super+Shift+B and crash or
   freeze reports is present on the live medium and fresh installs.
+- `bos-secureboot-enable` turns Secure Boot on after install in one
+  guided command: it creates keys if needed, enrolls them plus
+  Microsoft's, signs GRUB and both kernels, and verifies every boot
+  file. `--status` shows the live state and `--dry-run` previews the
+  plan. See [docs/secure-boot.md](docs/secure-boot.md), including
+  why the unsigned installer USB needs Secure Boot off (or keys
+  cleared) on a factory machine.
 
 ### Fixed
 
 - Live-session X11 sockets (`.X11-unix`, `.ICE-unix`, `.XIM-unix`,
   `.font-unix`) are no longer removed by the stock 1-hour tmpfiles
   age cleanup. Boot-time stale-socket removal is kept.
+- Secure Boot no longer fails silently: the installer records its
+  outcome, first boot tells you when BOS installed with Secure Boot
+  off or signing failed, and `bos-rescue` rebuilds GRUB signed and
+  re-signs it on enrolled machines instead of stranding them
+  unsigned.
 
 ### Security
 

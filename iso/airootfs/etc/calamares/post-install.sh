@@ -378,28 +378,45 @@ fi
 # signed capsule updates still verify), and sign the kernel + GRUB. sbctl's
 # own package ships a pacman hook (zz-sbctl.hook) that re-signs everything
 # automatically on every future kernel/GRUB update; nothing else to wire up.
-# Best-effort and silent-skip (not a WARN) when out of Setup Mode; that's
-# the expected state on most real hardware, not a failure.
+# Out of Setup Mode enrollment is impossible from the OS (the expected
+# state on factory hardware, not a failure), so record the outcome to
+# /var/lib/bos/secure-boot.state: bos-first-boot reads it and tells the
+# user Secure Boot is off and how to enable it later with
+# bos-secureboot-enable, instead of the skip vanishing into this log.
 # ---------------------------------------------------------------------------
+SB_STATE="bios"
+SB_FAILED=0
 if [[ "$SECURE_BOOT_SETUP" == "1" ]]; then
-    sbctl create-keys || echo "WARN: sbctl create-keys failed"
-    sbctl enroll-keys --microsoft || echo "WARN: sbctl enroll-keys failed"
+    sbctl create-keys || { echo "WARN: sbctl create-keys failed"; SB_FAILED=1; }
+    sbctl enroll-keys --microsoft || { echo "WARN: sbctl enroll-keys failed"; SB_FAILED=1; }
     for boot_file in \
         /boot/efi/EFI/BOS/grubx64.efi \
         /boot/efi/EFI/BOOT/BOOTX64.EFI \
         /boot/vmlinuz-linux; do
         if [[ -f "$boot_file" ]]; then
             sbctl sign -s "$boot_file" \
-                || echo "WARN: sbctl could not save and sign $boot_file"
+                || { echo "WARN: sbctl could not save and sign $boot_file"; SB_FAILED=1; }
         else
             echo "WARN: Secure Boot file missing, not signing: $boot_file"
         fi
     done
-    sbctl sign-all -g || echo "WARN: sbctl sign-all failed"
-    echo "Secure Boot: keys enrolled and boot files signed."
+    sbctl sign-all -g || { echo "WARN: sbctl sign-all failed"; SB_FAILED=1; }
+    if [[ "$SB_FAILED" == "1" ]]; then
+        SB_STATE="signing-failed"
+        echo "ERROR: Secure Boot enrollment/signing failed (see WARN lines above). The system still boots in Setup Mode; fix later with: sudo bos-secureboot-enable"
+    else
+        SB_STATE="enrolled"
+        echo "Secure Boot: keys enrolled and boot files signed."
+    fi
 elif [[ -d /sys/firmware/efi ]] && command -v sbctl &>/dev/null; then
-    echo "Secure Boot: firmware not in Setup Mode; skipped (run 'sudo sbctl enroll-keys --microsoft && sudo sbctl sign-all -g' manually later if desired)."
+    SB_STATE="skipped-not-setup-mode"
+    echo "Secure Boot: firmware still has factory keys, so BOS installed with Secure Boot off."
+    echo "To enable it later: clear the Secure Boot keys in firmware setup (Setup Mode), boot BOS again, then run: sudo bos-secureboot-enable"
 fi
+install -d -m 0755 /var/lib/bos
+printf 'state=%s\nsetup_mode=%s\n' "$SB_STATE" "${SETUP_MODE:-False}" \
+    > /var/lib/bos/secure-boot.state \
+    || echo "WARN: could not record Secure Boot state to /var/lib/bos/secure-boot.state"
 
 # ---------------------------------------------------------------------------
 # Create @snapshots, @log, @cache as top-level btrfs subvolumes (peers of @,
