@@ -119,14 +119,24 @@ fi
 
 # ---------------------------------------------------------------------------
 # HiDPI: hint file for bos-settings. Do not rewrite monitors.json.
-# scale > 1 from hyprctl, or computed DPI >= 140.
+# scale > 1 from Knead or hyprctl, or computed DPI >= 140.
 # ---------------------------------------------------------------------------
-if command -v hyprctl >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+if command -v python3 >/dev/null 2>&1; then
     # Compositor may still be settling when autostart fires.
     mon_json=""
     tries=0
     while [[ -z "$mon_json" && "$tries" -lt 5 ]]; do
-        mon_json="$(hyprctl -j monitors 2>/dev/null || true)"
+        if [[ "${XDG_CURRENT_DESKTOP:-}" == "Knead" ]] && command -v knead >/dev/null 2>&1; then
+            mon_json="$(knead msg '{"request":"monitors"}' 2>/dev/null | python3 -c 'import json, sys
+try:
+    reply = json.load(sys.stdin)
+    print(json.dumps(reply["data"] if reply.get("ok") else []))
+except Exception:
+    pass' 2>/dev/null || true)"
+        fi
+        if [[ -z "$mon_json" ]] && command -v hyprctl >/dev/null 2>&1; then
+            mon_json="$(hyprctl -j monitors 2>/dev/null || true)"
+        fi
         if [[ -z "$mon_json" || "$mon_json" == "[]" ]]; then
             mon_json=""
             sleep 1
