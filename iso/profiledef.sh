@@ -28,6 +28,7 @@ file_permissions=(
     ["/usr/local/bin/bos-launch-calamares"]="0:0:755"
     ["/usr/local/bin/bos-copy-kernel"]="0:0:755"
     ["/usr/local/bin/bos-resolve-airootfs"]="0:0:755"
+    ["/usr/local/bin/bos-greeter"]="0:0:755"
     ["/usr/local/bin/bos-session"]="0:0:755"
     ["/usr/local/bin/bos-netcheck"]="0:0:755"
     ["/usr/local/bin/bos-update"]="0:0:755"

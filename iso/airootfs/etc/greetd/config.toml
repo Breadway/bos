@@ -2,7 +2,8 @@
 # squashfs and enabled by post-install.sh; the live ISO instead autologins
 # liveuser on tty1 (see getty@tty1 drop-in) so the installer comes straight up.
 #
-# breadgreet (bread-ecosystem's own greeter) is hosted under cage: a single-
+# bos-greeter starts breadgreet (bread-ecosystem's own greeter) in Knead if
+# that is installed, and otherwise in cage: a single-
 # client kiosk Wayland compositor, since greetd itself has no display of its
 # own, and speaks greetd's IPC directly. It resolves the session to launch
 # from /usr/share/wayland-sessions/bos.desktop, which points at bos-session
@@ -12,5 +13,5 @@
 vt = 1
 
 [default_session]
-command = "cage -s -- breadgreet"
+command = "/usr/local/bin/bos-greeter"
 user = "greeter"
