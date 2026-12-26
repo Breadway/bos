@@ -112,6 +112,7 @@ end
 -- still floats the same way.
 -- ---------------------------------------------------------------------------
 hl.window_rule({ name = "breadhelp",    match = { class = "^(com\\.breadway\\.breadhelp)$" }, float = true, size = { 1040, 680 } })
+hl.window_rule({ name = "breadbin-picker", match = { class = "^(breadbin-picker)$" }, float = true, center = true, size = { 1000, 660 } })
 hl.window_rule({ name = "bos-netsetup", match = { class = "^(bos-netsetup)$" }, float = true, size = { 700, 560 } })
 
 -- ---------------------------------------------------------------------------

@@ -260,6 +260,13 @@ for b in "${BREAD_BINS[@]}"; do
   install -m 0755 "$BAKERY_BIN/$b" "$IMAGE_BIN/$b"
 done
 
+# breadbin is also the window that other programs choose files with. Its portal
+# files are only there together with it: without the program behind them, no
+# program would get a file dialog at all.
+if [[ -x "$IMAGE_BIN/breadbin" ]]; then
+  bash "$REPO/scripts/stage-file-picker.sh" "$AIROOTFS"
+fi
+
 # BAKE_OVERRIDE=/path/to/dir drops locally-built binaries over the baked
 # bakery ones, for testing an unmerged bread-app fix in the ISO without
 # clobbering ~/.local/bin or waiting for a dev-track publish. Only files whose
