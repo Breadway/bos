@@ -1,0 +1,8 @@
+#!/bin/bash
+# The login screen, run by greetd as the `greeter` user (see
+# /etc/greetd/config.toml). Knead shows it where Knead is installed, and falls
+# back to cage by itself if it cannot start. Everywhere else it is cage.
+if command -v knead >/dev/null && command -v knead-greeter >/dev/null; then
+    exec knead-greeter
+fi
+exec cage -s -- breadgreet
