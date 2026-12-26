@@ -55,6 +55,8 @@ required_bins = [
 # scripts/ci-stage-bakery.py turns a missing tour into a bake error (BOS-105).
 optional_bins = [
   "breadhelp-tour",
+  # The files app, next to nautilus. Baked once it has a stable release.
+  "breadbin",
 ]
 
 # Package name → version. Must exist at dl.breadway.dev/<pkg>/<ver>/ and
