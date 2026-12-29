@@ -222,6 +222,21 @@ case "$BAKERY_TRACK" in
   stable) BAKERY_INDEX="$BAKERY_CACHE/index.json" ;;
   *)      BAKERY_INDEX="$BAKERY_CACHE/index-${BAKERY_TRACK}.json" ;;
 esac
+# breadlock comes from pacman, so it has to follow the same track as the bakery
+# apps, or an image of the newest apps gets the last stable login screen. The
+# installed system keeps the track too.
+if [[ "$BAKERY_TRACK" != stable ]]; then
+  python3 - "$BAKERY_TRACK" "$STAGE/pacman.conf" "$STAGE/airootfs/etc/pacman.conf" <<'PY'
+import sys
+track, *files = sys.argv[1:]
+block = f"[breadway-{track}]\nSigLevel = Required\nServer = https://dl.breadway.dev/arch-{track}/$arch\n\n"
+for name in files:
+    text = open(name).read()
+    at = text.index("\n[breadway]\n") + 1
+    open(name, "w").write(text[:at] + block + text[at:])
+PY
+  echo "=== taking breadlock from [breadway-$BAKERY_TRACK] ==="
+fi
 BAKERY_SHARE="$LAPTOP_HOME/.local/share"
 AIROOTFS="$STAGE/airootfs"
 IMAGE_BIN="$AIROOTFS/usr/local/bin"
