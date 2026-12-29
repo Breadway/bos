@@ -23,11 +23,8 @@ There is no `dev` integration branch.
 
 ## Remotes
 
-- `origin`: Forgejo (`ssh://git@100.66.238.26:2222/Breadway/bos.git`), authoritative.
-- `github`: GitHub (`https://github.com/Breadway/bos.git`) mirror. Push
-  origin (and github when mirroring).
-
-`origin` is **not** GitHub.
+- `origin`: GitHub (`https://github.com/Breadway/bos.git`), authoritative. Push and open PRs here.
+- `forgejo`: `git.breadway.dev`, a copy that is made from GitHub on a timer. Do not push or merge there.
 
 ## CI
 

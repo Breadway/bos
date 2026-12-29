@@ -133,11 +133,10 @@ non-RC release tag; do not land work there by hand.
 
 Dual remotes:
 
-- **`origin`**: Forgejo (`ssh://git@100.66.238.26:2222/Breadway/bos.git`),
-  authoritative
-- **`github`**: GitHub (`https://github.com/Breadway/bos.git`) mirror
+- **`origin`**: GitHub (`https://github.com/Breadway/bos.git`), authoritative
+- **`forgejo`**: `git.breadway.dev`, a copy that is made from GitHub on a timer
 
-Push `origin` (and `github` when mirroring). Do not treat origin as GitHub.
+Push `origin` only.
 
 ## Building the ISO
 
