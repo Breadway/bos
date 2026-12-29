@@ -128,7 +128,7 @@ firewall() {
         -e 's/^DEFAULT_OUTPUT_POLICY=.*/DEFAULT_OUTPUT_POLICY="ACCEPT"/' /etc/default/ufw
     while read -r rules chain net; do
         command grep -q -- "-A $chain -p udp --dport 5353" "$rules" && continue
-        sed -i "/^### END RULES ###/i ### tuple ### allow udp 5353 $net any $net in\n-A $chain -p udp --dport 5353 -j ACCEPT\n" "$rules"
+        sed -i "/^### RULES ###/a \\\\n### tuple ### allow udp 5353 $net any $net in\n-A $chain -p udp --dport 5353 -j ACCEPT\n" "$rules"
         command grep -q -- "--dport 5353" "$rules"
     done <<'RULES'
 /etc/ufw/user.rules ufw-user-input 0.0.0.0/0

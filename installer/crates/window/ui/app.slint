@@ -30,6 +30,7 @@ component Field inherits Rectangle {
     callback accepted;
     public function take-focus() { input.focus(); }
     min-height: column.min-height;
+    vertical-stretch: 0;
     column := VerticalLayout {
         spacing: Theme.space-snug;
         Label { text: root.label; }
@@ -264,7 +265,7 @@ export component Installer inherits Window {
             }
             Toggle {
                 text: "Encrypt BOS";
-                note: "Asks for a password every time the computer starts. Without it, nobody can read what is on the disk.";
+                note: "Nobody can read your files without the password, which is asked for every time the computer starts.";
                 on <=> root.encrypt;
                 changed on => { root.changed(); }
             }

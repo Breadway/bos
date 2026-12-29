@@ -183,6 +183,8 @@ export component Scroller inherits Rectangle {
     // The room beside the content is for the scroll bar, so the content still
     // lines up with what is above and below.
     keys := FocusScope {
+        // No stop for Tab when there is nothing to scroll.
+        enabled: flick.content-height > flick.height;
         x: -Theme.space-base;
         width: parent.width + 2 * Theme.space-base;
         key-pressed(event) => {
