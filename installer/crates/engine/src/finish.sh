@@ -71,6 +71,8 @@ grub() {
     local words flags=()
     words="$(cat /etc/bos/kernel-options)"
     sed -i "s|^GRUB_CMDLINE_LINUX_DEFAULT=.*|GRUB_CMDLINE_LINUX_DEFAULT=\"$words\"|" /etc/default/grub
+    # Otherwise the spare kernel, whose name sorts last, is what starts.
+    echo GRUB_TOP_LEVEL=/boot/vmlinuz-linux >> /etc/default/grub
     if [[ ${2:-} == encrypted ]]; then
         echo GRUB_ENABLE_CRYPTODISK=y >> /etc/default/grub
         flags=(--modules="cryptodisk luks btrfs part_gpt")
