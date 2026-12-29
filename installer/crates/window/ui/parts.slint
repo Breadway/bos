@@ -120,7 +120,8 @@ export component Button inherits Rectangle {
         focus-on-click: false;
         key-pressed(event) => {
             if (event.text == " " || event.text == Key.Return) {
-                root.clicked();
+                // A key that is held down presses once.
+                if (!event.repeat) { root.clicked(); }
                 return accept;
             }
             return reject;
@@ -325,7 +326,7 @@ export component Toggle inherits Rectangle {
         focus-on-click: false;
         key-pressed(event) => {
             if (event.text == " " || event.text == Key.Return) {
-                root.flip();
+                if (!event.repeat) { root.flip(); }
                 return accept;
             }
             return reject;

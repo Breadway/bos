@@ -117,7 +117,10 @@ component Line inherits Rectangle {
         enabled: root.enabled;
         focus-on-click: false;
         key-pressed(event) => {
-            if (event.text == " " || event.text == Key.Return) { root.clicked(); return accept; }
+            if (event.text == " " || event.text == Key.Return) {
+                if (!event.repeat) { root.clicked(); }
+                return accept;
+            }
             return reject;
         }
     }
@@ -174,6 +177,8 @@ export component Installer inherits Window {
     callback leave;
 
     property <bool> sure;
+    // A double click on Install must not also press what comes in its place.
+    property <bool> armed;
     property <bool> show-log;
     property <[string]> steps: ["Language", "Internet", "Disk", "You", "Check"];
 
@@ -185,6 +190,12 @@ export component Installer inherits Window {
     preferred-width: 760px;
     preferred-height: 720px;
     changed page => { self.sure = false; }
+    changed sure => { self.armed = false; }
+    Timer {
+        interval: 1s;
+        running: root.sure && !root.armed;
+        triggered => { root.armed = true; }
+    }
 
     public function begin-list() { searching.take-focus(); }
     public function match-tone() {
@@ -332,7 +343,7 @@ export component Installer inherits Window {
                 text: !root.sure ? "Install" : root.erased.length > 0 ? "Erase and install" : "Yes, install now";
                 primary: true;
                 danger: root.sure && root.erased.length > 0;
-                enabled: root.ready;
+                enabled: root.ready && (!root.sure || root.armed);
                 clicked => { if (root.sure) { root.install(); } else { root.sure = true; } }
             }
         }
