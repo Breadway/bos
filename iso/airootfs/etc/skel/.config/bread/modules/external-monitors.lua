@@ -8,12 +8,13 @@
 --   • new screens clone the laptop (set ARRANGE = "extend" to sit to the right)
 --   • closing the lid does not sleep while an external is on
 --   • unplug everything and the laptop is the only display again
+--   • a screen you set up yourself in BOS Settings keeps those settings
 --
 -- Drop-in: copy to ~/.config/bread/modules/ and `bread reload`.
 
 local M = bread.module({
     name    = "external-monitors",
-    version = "1.0.0",
+    version = "1.1.0",
     after   = { "bread.monitors" },
 })
 
@@ -98,7 +99,27 @@ local function connected()
     return internal or "eDP-1", externals
 end
 
+-- Screens with an entry of their own in monitors.json. Knead reads its own
+-- copy first, and Hyprland the other; BOS Settings keeps them the same.
+local function chosen()
+    local names = {}
+    for _, dir in ipairs({ "knead", "hypr" }) do
+        local raw = bread.fs.read(bread.fs.expand("~/.config/" .. dir .. "/monitors.json"))
+        local all = raw and bread.json.decode(raw)
+        if type(all) == "table" and type(all.monitors) == "table" then
+            for _, monitor in ipairs(all.monitors) do
+                if type(monitor) == "table" and type(monitor.output) == "string" then
+                    names[monitor.output] = true
+                end
+            end
+            return names
+        end
+    end
+    return names
+end
+
 local function apply_monitor(opts)
+    if chosen()[opts.output] then return end
     local ok, err = pcall(bread.compositor.set_monitor, {
         output   = opts.output,
         mode     = opts.mode or "preferred",
