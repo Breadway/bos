@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = refind
+
+[Action]
+Description = Updating the rEFInd boot manager on the ESP...
+When = PostTransaction
+Exec = /usr/local/bin/bos-refind-install

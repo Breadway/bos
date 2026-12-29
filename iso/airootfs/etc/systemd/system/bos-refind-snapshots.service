@@ -1,0 +1,13 @@
+[Unit]
+Description=Generate rEFInd entries for snapper snapshots
+Documentation=man:snapper(8)
+After=local-fs.target
+ConditionPathIsDirectory=/.snapshots
+ConditionPathExists=/boot/efi/EFI/refind
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/bos-refind-snapshots
+
+[Install]
+WantedBy=multi-user.target

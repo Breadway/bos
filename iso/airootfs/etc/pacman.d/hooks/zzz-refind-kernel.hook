@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = linux
+Target = linux-lts
+
+[Action]
+Description = Mirroring kernel and initramfs to the ESP for rEFInd...
+When = PostTransaction
+Exec = /usr/local/bin/bos-refind-kernel-sync
