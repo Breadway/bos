@@ -87,6 +87,16 @@ fn find_disks() -> Result<Vec<Found>, String> {
     serde_json::from_slice(&said.stdout).map_err(|e| format!("The disks cannot be read: {e}"))
 }
 
+/// The maker's name for a disk, if it has one, and the system's.
+fn called(found: &Found) -> String {
+    let path = &found.disk.path;
+    if found.model.is_empty() {
+        path.clone()
+    } else {
+        format!("{}, {path}", found.model)
+    }
+}
+
 /// The disk as it will be with BOS in this place.
 fn slices(found: &Found, place: Place) -> Vec<Slice> {
     let whole = found.disk.size.max(1) as f64;
@@ -154,12 +164,7 @@ fn spots(disks: &[Found], firmware: Firmware) -> Vec<(usize, Place, Spot)> {
     };
     for (n, found) in disks.iter().enumerate() {
         let disk = &found.disk;
-        let name = if found.model.is_empty() {
-            &disk.path
-        } else {
-            &found.model
-        };
-        let on = format!("{name}, {}", disk.path);
+        let on = called(found);
         let beside = firmware == Firmware::Uefi && !disk.in_use;
         for room in found.room().into_iter().filter(|_| beside) {
             let title = format!("Free space, {}", size(room.size));
@@ -335,8 +340,8 @@ fn draw_summary(window: &Installer, app: &App) {
     match place {
         Place::Whole => {
             erased.push(format!(
-                "Everything on {} ({path}, {})",
-                found.model,
+                "Everything on {}, {}",
+                called(found),
                 size(found.disk.size)
             ));
             for part in &found.parts {

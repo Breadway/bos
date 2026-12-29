@@ -352,9 +352,9 @@ print_plan() {
     # installed root itself; pre-mount $MNT is just an empty path.
     if [[ -d /sys/firmware/efi && ( "$MOUNTED_ROOT" == "1" || "${MNT:-}" == "/" ) ]]; then
         if [[ -d "${MNT}/var/lib/sbctl/keys" ]]; then
-            info "secure boot: sbctl keys found in target (GRUB rebuilt signed and re-signed)"
+            info "secure boot: sbctl keys found in target (the boot files will be signed)"
         else
-            info "secure boot: no sbctl keys in target (GRUB installed unsigned; Secure Boot must stay off)"
+            info "secure boot: no sbctl keys in target (the boot files are not signed; Secure Boot must stay off)"
         fi
     fi
     echo >&2
@@ -660,8 +660,8 @@ main() {
     done
     bold "bos-rescue"
     info "Live-ISO recovery helper. Prints devices and asks YES before writing."
-    info "Use a GRUB snapshot entry for temporary recovery, then bos-restore-snapshot <number> to keep it."
-    info "Do not snapper-rollback: GRUB pins rootflags=subvol=@."
+    info "Use a snapshot in the boot menu for temporary recovery, then bos-restore-snapshot <number> to keep it."
+    info "Do not snapper-rollback: the boot menu pins rootflags=subvol=@."
     echo
 
     if already_on_installed; then
