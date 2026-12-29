@@ -571,5 +571,18 @@ safe_rmtree "$WORK"
 mkdir -p "$OUT"
 mkarchiso -v -w "$WORK" -o "$OUT" "$STAGE"
 
+# A prebuilt installer can fall behind the libraries Arch ships, and then the
+# ISO boots and cannot install. Check that it and Knead can load what they need.
+unresolved="$(chroot "$WORK/x86_64/airootfs" bash -c \
+  'ldd /usr/bin/calamares /usr/lib/libcalamares*.so /usr/lib/calamares/modules/*/*.so \
+     /usr/local/bin/knead /usr/local/bin/bread-shell 2>&1' \
+  | grep 'not found' | sort -u || true)"
+if [[ -n "$unresolved" ]]; then
+  echo "ERROR: the installer or Knead cannot load a library (rebuild it):" >&2
+  printf '%s\n' "$unresolved" >&2
+  rm -f -- "$OUT"/*.iso
+  exit 1
+fi
+
 echo "=== RESULT ==="
 if ls -lh "$OUT"/*.iso 2>/dev/null; then echo "ISO BUILT OK -> $OUT"; else echo "ISO BUILD FAILED"; exit 1; fi
