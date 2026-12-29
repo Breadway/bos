@@ -44,8 +44,9 @@ wiring up dotfiles, no per-tool bakery installs.
 - **Theming**: global dark across GTK3 (Adwaita-dark), GTK4/libadwaita
   (`color-scheme: prefer-dark`), and Qt (qt5ct/qt6ct Fusion dark); Papirus-Dark
   icons; Bibata cursor.
-- **Apps**: kitty, nautilus (+ gvfs), Zen browser, VLC, loupe, gnome-text-editor,
-  gnome-calculator, file-roller, with file associations wired in `mimeapps.list`.
+- **Apps**: kitty, nautilus (+ gvfs), Zen browser, VLC, loupe, file-roller, and a
+  text editor and calculator: breadedit and breadcalc in images that have them,
+  otherwise GNOME's. File associations are wired in `mimeapps.list`.
   `yay` ships for AUR access beyond bakery + `[breadway]`.
 - **Hardware**: pipewire audio, NetworkManager, BlueZ + blueman, CUPS printing
   with avahi mDNS discovery, TLP power management, fwupd firmware updates.
@@ -370,7 +371,7 @@ cheatsheet in-session; first boot shows a short welcome (once).
 | `SUPER+scroll` | Cycle workspaces |
 | `SUPER+left/right-drag` | Move / resize window with the mouse |
 | Volume / brightness / play-pause / next / prev | Media keys, work even on the lock screen |
-| Calculator key | Opens gnome-calculator |
+| Calculator key | Opens the calculator |
 
 ## Known limitations
 

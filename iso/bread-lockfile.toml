@@ -66,6 +66,10 @@ optional_bins = [
   # sidecars beside the binary, which build-local.sh copies with it.
   "breadweb",
   "breadcode",
+  # In place of GNOME's calculator and text editor when they are baked
+  # (scripts/stage-own-apps.sh).
+  "breadcalc",
+  "breadedit",
 ]
 
 # Package name → version. Must exist at dl.breadway.dev/<pkg>/<ver>/ and

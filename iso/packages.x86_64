@@ -183,7 +183,7 @@ file-roller
 
 # GUI applications a general desktop is expected to have out of the box.
 # gnome-text-editor: graphical editor (terminal editors aside); gnome-calculator:
-# calculator; loupe: Wayland-native image viewer (default for image files).
+# calculator. Both go when BOS's own are baked (scripts/stage-own-apps.sh). loupe: Wayland-native image viewer (default for image files).
 # PDF is handled by Zen (skel mimeapps.list maps application/pdf to zen.desktop);
 # zathura+zathura-pdf-mupdf would pull libmupdf (~56 MiB) as a never-default viewer.
 gnome-text-editor
