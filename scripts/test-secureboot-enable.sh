@@ -249,8 +249,8 @@ expect_contains "wiring: docs note GRUB rebuild for Secure Boot" \
     "$ROOT/docs/secure-boot.md" 'The rebuild matters because installs done outside Setup Mode'
 expect_contains "wiring: README notes GRUB built without SB flags" \
     "$ROOT/README.md" 'done outside Setup Mode have GRUB built without the Secure Boot flags'
-expect_contains "wiring: README manual GRUB flags" \
-    "$ROOT/README.md" '--disable-shim-lock --sbat /usr/share/grub/sbat.csv --modules='
+expect_contains "wiring: docs manual GRUB flags" \
+    "$ROOT/docs/secure-boot.md" '--sbat /usr/share/grub/sbat.csv --modules='
 
 printf '\nResult: %d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]

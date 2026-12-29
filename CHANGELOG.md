@@ -79,6 +79,12 @@ every updated app with its old and new version.
 
 ### Added
 
+- A new installer, made for BOS, takes the place of Calamares. It
+  shows what the disk will look like and what will be erased before
+  anything changes, works without internet, and can put BOS in free
+  space beside Windows on UEFI computers.
+- UEFI computers now start with rEFInd, and encrypted ones ask for
+  the password on the splash screen.
 - breadbug, breadbug-gui, and breadbug-launch are now baked into
   the ISO, so the bug reporter behind Super+Shift+B and crash or
   freeze reports is present on the live medium and fresh installs.
