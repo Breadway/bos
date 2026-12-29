@@ -57,6 +57,15 @@ optional_bins = [
   "breadhelp-tour",
   # The files app, next to nautilus. Baked once it has a stable release.
   "breadbin",
+  # The compositor and its bar. Bakery dev builds; the session and greeter
+  # scripts ride in the airootfs.
+  "knead",
+  "bread-shell",
+  # The browser built for Knead, next to Zen (zen stays the default).
+  # Built from source and staged into the builder home: it needs its CEF
+  # sidecars beside the binary, which build-local.sh copies with it.
+  "breadweb",
+  "breadcode",
 ]
 
 # Package name → version. Must exist at dl.breadway.dev/<pkg>/<ver>/ and

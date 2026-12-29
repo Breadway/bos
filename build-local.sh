@@ -260,6 +260,23 @@ for b in "${BREAD_BINS[@]}"; do
   install -m 0755 "$BAKERY_BIN/$b" "$IMAGE_BIN/$b"
 done
 
+# breadweb is a CEF app: libcef and its resources live next to the binary.
+if [[ -x "$IMAGE_BIN/breadweb" ]]; then
+  for sidecar in libcef.so libEGL.so libGLESv2.so libvk_swiftshader.so libvulkan.so.1 icudtl.dat chrome_100_percent.pak chrome_200_percent.pak resources.pak v8_context_snapshot.bin chrome-sandbox vk_swiftshader_icd.json; do
+    if [[ -e "$BAKERY_BIN/$sidecar" ]]; then
+      install -m 0755 "$BAKERY_BIN/$sidecar" "$IMAGE_BIN/$sidecar"
+    fi
+  done
+  if [[ -d "$BAKERY_BIN/locales" ]]; then
+    cp -a "$BAKERY_BIN/locales" "$IMAGE_BIN/locales"
+  fi
+  if [[ ! -e "$IMAGE_BIN/libcef.so" ]]; then
+    echo "ERROR: breadweb baked without libcef.so: a browser that cannot start is a hollow ISO." >&2
+    exit 1
+  fi
+  echo "  baked breadweb CEF sidecars"
+fi
+
 # breadbin is also the window that other programs choose files with. Its portal
 # files are only there together with it: without the program behind them, no
 # program would get a file dialog at all.
