@@ -1,0 +1,472 @@
+import { Palette } from "std-widgets.slint";
+import { Button, Glyph, Label, Note, Ring, Scroller, Title, Toggle, Words } from "parts.slint";
+import { Theme } from "theme.slint";
+
+export { Theme }
+
+// One line of a list that things are picked from.
+export struct Pick {
+    title: string,
+    note: string,
+    end: string,
+}
+
+// A place BOS can go.
+export struct Spot {
+    title: string,
+    note: string,
+    // What would be lost, or nothing.
+    loses: string,
+    // Why it cannot be chosen, or nothing.
+    refused: string,
+}
+
+component Field inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> label;
+    in property <bool> secret;
+    in property <string> problem;
+    callback edited;
+    callback accepted;
+    public function take-focus() { input.focus(); }
+    min-height: column.min-height;
+    column := VerticalLayout {
+        spacing: Theme.space-snug;
+        Label { text: root.label; }
+        Rectangle {
+            height: Theme.size-field;
+            border-radius: Theme.radius-card;
+            background: Theme.raise;
+            border-width: input.has-focus ? Theme.border-thin : Theme.border-none;
+            border-color: Theme.accent;
+            clip: true;
+            input := TextInput {
+                x: Theme.space-wide;
+                width: parent.width - 2 * Theme.space-wide;
+                height: 100%;
+                single-line: true;
+                vertical-alignment: center;
+                input-type: root.secret ? InputType.password : InputType.text;
+                color: Theme.fg;
+                font-family: Theme.font;
+                font-size: Theme.text-input;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.on;
+                text-cursor-width: Theme.text-cursor;
+                accessible-label: root.label;
+                edited => { root.edited(); }
+                accepted => { root.accepted(); }
+            }
+        }
+        if root.problem != "": Note { text: root.problem; color: Theme.amber; }
+    }
+}
+
+// A card that can be chosen or pressed.
+component Line inherits Rectangle {
+    in property <string> title;
+    in property <string> note;
+    in property <string> warning;
+    in property <string> end;
+    in property <string> icon;
+    in property <bool> chosen;
+    in property <bool> enabled: true;
+    callback clicked;
+    min-height: max(Theme.size-tile, inner.min-height);
+    border-radius: Theme.radius-card;
+    background: chosen || (press.has-hover && enabled) ? Theme.raise2 : Theme.raise;
+    border-width: chosen ? Theme.border-focus : Theme.border-none;
+    border-color: Theme.accent;
+    opacity: enabled ? 1 : Theme.opacity-disabled;
+    accessible-role: button;
+    accessible-label: title + ", " + note + (warning != "" ? ", " + warning : "");
+    accessible-enabled: enabled;
+    accessible-checkable: true;
+    accessible-checked: chosen;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    inner := HorizontalLayout {
+        padding: Theme.space-wider;
+        spacing: Theme.space-wider;
+        if root.icon != "": VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Glyph { name: root.icon; size: 20px; tint: root.chosen ? Theme.accent : Theme.fg; }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: Theme.space-adjacent;
+            Words { text: root.title; }
+            if root.note != "": Note { text: root.note; }
+            if root.warning != "": Note { text: root.warning; color: Theme.amber; }
+        }
+        if root.end != "": VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Note { text: root.end; wrap: no-wrap; }
+        }
+    }
+    press := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    keys := FocusScope {
+        width: 0;
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    Ring { shown: keys.has-focus; corner: root.border-radius; around-width: root.width; around-height: root.height; }
+}
+
+export component Installer inherits Window {
+    // 0 language, 1 internet, 2 disk, 3 you, 4 check, 5 working, 6 done, 7 failed
+    in-out property <int> page;
+    in property <string> language;
+    in property <string> keyboard;
+    in property <string> zone;
+    in property <[Pick]> networks;
+    in property <bool> online;
+    in property <string> joining;
+    in-out property <string> network-password <=> network-key.text;
+    in property <[Spot]> spots;
+    in-out property <int> spot: -1;
+    in-out property <bool> encrypt;
+    in-out property <string> disk-password;
+    in-out property <string> disk-again;
+    in-out property <string> full-name;
+    in-out property <string> user;
+    in-out property <string> host;
+    in-out property <string> password;
+    in-out property <string> again;
+    // Why this page is not finished, once that is worth saying.
+    in property <string> problem;
+    in property <bool> ready;
+    in property <[Pick]> summary;
+    in property <[string]> erased;
+    in property <int> percent;
+    in property <string> doing;
+    in property <[string]> log;
+    in property <string> failure;
+
+    // The list that is over everything, or nothing.
+    in-out property <string> list;
+    in property <[Pick]> picks;
+    in-out property <int> picked;
+    in-out property <string> search <=> searching.text;
+
+    callback go(int);
+    callback changed;
+    callback named;
+    callback open-list(string);
+    callback filter;
+    callback pick(int);
+    callback join(int);
+    callback join-with-key;
+    callback refresh;
+    callback install;
+    callback restart;
+    callback leave;
+
+    property <bool> sure;
+    property <bool> show-log;
+    property <[string]> steps: ["Language", "Internet", "Disk", "You", "Check"];
+
+    title: "Install BOS";
+    background: Theme.bg;
+    default-font-family: Theme.font;
+    min-width: 420px;
+    min-height: 480px;
+    preferred-width: 760px;
+    preferred-height: 720px;
+    changed page => { self.sure = false; }
+
+    public function begin-list() { searching.take-focus(); }
+    public function match-tone() {
+        Palette.color-scheme = Theme.day ? ColorScheme.light : ColorScheme.dark;
+    }
+
+    VerticalLayout {
+        width: min(root.width, Theme.page-width);
+        x: (root.width - self.width) / 2;
+        padding: Theme.space-section;
+        spacing: Theme.space-wider;
+
+        if root.page < 5: Title {
+            text: root.page == 0 ? "Welcome to BOS" : root.page == 1 ? "Connect to the internet"
+                : root.page == 2 ? "Where should BOS go?" : root.page == 3 ? "About you" : "Ready to install";
+            note: root.page == 0 ? "Choose your language, keyboard and time zone."
+                : root.page == 1 ? "This is optional. BOS installs without it."
+                : root.page == 2 ? "Nothing changes until you press Install."
+                : root.page == 3 ? "This makes your account on this computer."
+                : "Read this through. Nothing has changed yet.";
+            end: (root.page + 1) + " of 5";
+        }
+
+        // Language, keyboard and time
+        if root.page == 0: Scroller {
+            Line { icon: "globe"; title: "Language"; note: root.language; end: "Change"; clicked => { root.open-list("language"); } }
+            Line { icon: "keys"; title: "Keyboard"; note: root.keyboard; end: "Change"; clicked => { root.open-list("keyboard"); } }
+            Line { icon: "clock"; title: "Time zone"; note: root.zone; end: "Change"; clicked => { root.open-list("zone"); } }
+        }
+
+        // Internet
+        if root.page == 1: Scroller {
+            if root.online: Note { text: "You are connected."; }
+            if root.networks.length == 0 && !root.online: Note {
+                text: "No Wi-Fi networks were found. Plug in a cable, look again, or go on without.";
+            }
+            for network[n] in root.networks: Line {
+                icon: "wifi";
+                title: network.title;
+                note: network.note;
+                end: network.end;
+                clicked => { root.join(n); }
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button { text: "Look again"; clicked => { root.refresh(); } }
+            }
+        }
+        network-box := Rectangle {
+            visible: root.page == 1 && root.joining != "";
+            height: self.visible ? network-lines.min-height : 0px;
+            clip: true;
+            network-lines := VerticalLayout {
+                spacing: Theme.space-base;
+                network-key := Field {
+                    label: "Password for " + root.joining;
+                    secret: true;
+                    accepted => { root.join-with-key(); }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    Button { text: "Connect"; clicked => { root.join-with-key(); } }
+                }
+            }
+        }
+
+        // Disk
+        if root.page == 2: Scroller {
+            if root.spots.length == 0: Note { text: "No disk was found that BOS can go on."; }
+            for spot[n] in root.spots: Line {
+                icon: "disk";
+                title: spot.title;
+                note: spot.refused != "" ? spot.refused : spot.note;
+                warning: spot.refused != "" ? "" : spot.loses;
+                enabled: spot.refused == "";
+                chosen: root.spot == n;
+                clicked => { root.spot = n; root.changed(); }
+            }
+            Toggle {
+                text: "Encrypt BOS";
+                note: "Asks for a password every time the computer starts. Without it, nobody can read what is on the disk.";
+                on <=> root.encrypt;
+                changed on => { root.changed(); }
+            }
+            if root.encrypt: Field {
+                label: "Password for the disk";
+                secret: true;
+                text <=> root.disk-password;
+                edited => { root.changed(); }
+            }
+            if root.encrypt: Field {
+                label: "The same again";
+                secret: true;
+                text <=> root.disk-again;
+                edited => { root.changed(); }
+            }
+            if root.encrypt: Note { text: "Keep it safe. There is no way in without it."; }
+        }
+
+        // You
+        if root.page == 3: Scroller {
+            Field { label: "Your name"; text <=> root.full-name; edited => { root.named(); root.changed(); } }
+            Field { label: "User name"; text <=> root.user; edited => { root.changed(); } }
+            Field { label: "Name of this computer"; text <=> root.host; edited => { root.changed(); } }
+            Field { label: "Password"; secret: true; text <=> root.password; edited => { root.changed(); } }
+            Field { label: "The same again"; secret: true; text <=> root.again; edited => { root.changed(); } }
+        }
+
+        // Check
+        if root.page == 4: Scroller {
+            if root.erased.length > 0: Rectangle {
+                border-radius: Theme.radius-card;
+                background: Theme.raise;
+                border-width: Theme.border-card;
+                border-color: Theme.red;
+                VerticalLayout {
+                    padding: Theme.space-wider;
+                    spacing: Theme.space-snug;
+                    Words { text: "This will be erased for good"; color: Theme.red; }
+                    for what in root.erased: Words { text: what; }
+                }
+            }
+            if root.erased.length == 0: Note { text: "Nothing that is on the disk now will be erased."; }
+            for line in root.summary: HorizontalLayout {
+                spacing: Theme.space-wider;
+                Label { text: line.title; width: 140px; vertical-alignment: top; }
+                Words { text: line.note; horizontal-stretch: 1; }
+            }
+        }
+
+        if root.page < 5 && root.problem != "": Note { text: root.problem; color: Theme.amber; }
+        if root.page < 5: HorizontalLayout {
+            spacing: Theme.space-base;
+            if root.page > 0: Button { text: "Back"; clicked => { root.go(root.page - 1); } }
+            if root.page == 0: Button { text: "Try BOS first"; clicked => { root.leave(); } }
+            Rectangle { horizontal-stretch: 1; }
+            if root.page < 4: Button {
+                text: root.page == 1 && !root.online ? "Go on without" : "Next";
+                primary: true;
+                enabled: root.ready;
+                clicked => { root.go(root.page + 1); }
+            }
+            if root.page == 4 && root.sure: Button { text: "Not yet"; clicked => { root.sure = false; } }
+            if root.page == 4: Button {
+                text: !root.sure ? "Install" : root.erased.length > 0 ? "Erase and install" : "Yes, install now";
+                primary: true;
+                danger: root.sure && root.erased.length > 0;
+                enabled: root.ready;
+                clicked => { if (root.sure) { root.install(); } else { root.sure = true; } }
+            }
+        }
+
+        // Working, done, failed
+        if root.page == 5: VerticalLayout {
+            alignment: root.show-log ? start : center;
+            spacing: Theme.space-wider;
+            vertical-stretch: root.show-log ? 0 : 1;
+            Words { text: "Installing BOS"; font-size: Theme.text-heading; }
+            Rectangle {
+                height: 6px;
+                border-radius: Theme.radius-bar;
+                background: Theme.raise2;
+                accessible-role: progress-indicator;
+                accessible-label: root.doing;
+                accessible-value: root.percent;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * root.percent / 100;
+                    border-radius: Theme.radius-bar;
+                    background: Theme.accent;
+                    animate width { duration: Theme.motion; easing: ease-out-quint; }
+                }
+            }
+            HorizontalLayout {
+                Words { text: root.doing; horizontal-stretch: 1; }
+                Note { text: root.percent + "%"; }
+            }
+            Note { text: "Keep the computer plugged in, and leave the USB stick where it is."; }
+        }
+        if root.page == 6: VerticalLayout {
+            alignment: center;
+            spacing: Theme.space-wider;
+            vertical-stretch: 1;
+            Glyph { name: "check"; size: 48px; tint: Theme.accent; }
+            Words { text: "BOS is installed"; font-size: Theme.text-heading; }
+            Note { text: "Restart, and take out the USB stick when the screen goes dark."; }
+        }
+        if root.page == 7: VerticalLayout {
+            spacing: Theme.space-base;
+            Words { text: "BOS was not installed"; font-size: Theme.text-heading; }
+            Words { text: root.failure; color: Theme.red; }
+            Note { text: "The log below says what was done until then. You can go back and try again."; }
+        }
+        if (root.page == 5 && root.show-log) || root.page == 7: Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-card;
+            background: Theme.raise;
+            clip: true;
+            lines := Flickable {
+                x: Theme.space-wider;
+                y: Theme.space-wider;
+                width: parent.width - 2 * Theme.space-wider;
+                height: parent.height - 2 * Theme.space-wider;
+                content-width: self.width;
+                content-height: max(self.height, written.preferred-height);
+                content-y: min(0px, self.height - self.content-height);
+                written := VerticalLayout {
+                    width: lines.width;
+                    alignment: start;
+                    for line in root.log: Note { text: line; font-family: Theme.mono; wrap: char-wrap; }
+                }
+            }
+        }
+        if root.page >= 5: HorizontalLayout {
+            spacing: Theme.space-base;
+            if root.page == 5: Button {
+                text: root.show-log ? "Hide the details" : "Show the details";
+                clicked => { root.show-log = !root.show-log; }
+            }
+            if root.page == 7: Button { text: "Back"; clicked => { root.go(4); } }
+            Rectangle { horizontal-stretch: 1; }
+            if root.page == 6: Button { text: "Stay here"; clicked => { root.leave(); } }
+            if root.page == 6: Button { text: "Restart now"; primary: true; clicked => { root.restart(); } }
+        }
+    }
+
+    // What is picked from a long list is found by typing.
+    Rectangle {
+        visible: root.list != "";
+        background: Theme.bg;
+        TouchArea { }
+        FocusScope {
+            key-pressed(event) => {
+                if (event.text == Key.Escape) { root.list = ""; return accept; }
+                if (event.text == Key.DownArrow) { found.show(root.picked + 1); return accept; }
+                if (event.text == Key.UpArrow) { found.show(root.picked - 1); return accept; }
+                return reject;
+            }
+            VerticalLayout {
+                width: min(root.width, Theme.page-width);
+                x: (root.width - self.width) / 2;
+                padding: Theme.space-section;
+                spacing: Theme.space-wider;
+                searching := Field {
+                    label: root.list == "language" ? "Find your language or country"
+                        : root.list == "keyboard" ? "Find your keyboard" : "Find a city near you";
+                    edited => { root.filter(); found.show(0); }
+                    accepted => { if (root.picks.length > 0) { root.pick(root.picked); } }
+                }
+                if root.picks.length == 0: Note { text: "Nothing is called that. Try another word."; }
+                found := Flickable {
+                    property <length> step: Theme.size-row + Theme.space-tight;
+                    public function show(n: int) {
+                        root.picked = clamp(n, 0, max(0, root.picks.length - 1));
+                        self.content-y = clamp(self.content-y, min(0px, self.height - (root.picked + 1) * self.step), -root.picked * self.step);
+                    }
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: root.picks.length * self.step;
+                    for line[n] in root.list == "" ? [] : root.picks: Rectangle {
+                        y: n * found.step;
+                        width: found.width;
+                        height: Theme.size-row;
+                        border-radius: Theme.radius-row;
+                        background: n == root.picked || touch.has-hover ? Theme.raise2 : transparent;
+                        accessible-role: button;
+                        accessible-label: line.title;
+                        accessible-action-default => { root.pick(n); }
+                        HorizontalLayout {
+                            padding-left: Theme.space-large;
+                            padding-right: Theme.space-large;
+                            spacing: Theme.space-wider;
+                            Words { text: line.title; horizontal-stretch: 1; wrap: no-wrap; overflow: elide; }
+                            Note { text: line.end; wrap: no-wrap; }
+                        }
+                        touch := TouchArea { mouse-cursor: pointer; clicked => { root.pick(n); } }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button { text: "Back"; clicked => { root.list = ""; } }
+                }
+            }
+        }
+    }
+}

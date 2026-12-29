@@ -62,7 +62,8 @@ fn only(text: &str, more: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || more.contains(c))
 }
 
-fn check(choices: &Choices) -> Res<()> {
+/// Whether the names and settings are ones that work.
+pub fn check(choices: &Choices) -> Res<()> {
     let user = choices.user.as_str();
     let starts_well = user.starts_with(|c: char| c.is_ascii_lowercase());
     if !starts_well || user.len() > 32 || !only(user, "_-") || user != user.to_lowercase() {

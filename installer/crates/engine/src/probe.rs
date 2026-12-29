@@ -2,6 +2,7 @@
 
 use std::{fs, path::Path, process::Command};
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
@@ -13,7 +14,7 @@ use crate::{
 };
 
 /// A partition, for showing.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Shown {
     pub number: u32,
     pub region: Region,
@@ -22,7 +23,7 @@ pub struct Shown {
     pub label: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Found {
     pub disk: Disk,
     pub model: String,

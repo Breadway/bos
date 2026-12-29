@@ -10,7 +10,7 @@ use bos_install::{
 
 const USAGE: &str = "Usage: bos-install disks | plan | run
 
-disks  what is on the disks of this computer
+disks  what is on the disks of this computer, in JSON
 plan   what would be done, for answers in JSON on the standard input
 run    do it, and tell how far it is in lines of JSON";
 
@@ -33,7 +33,10 @@ fn tell(news: &News) {
 
 fn go() -> Res<()> {
     match std::env::args().nth(1).as_deref() {
-        Some("disks") => probe::disks()?.iter().for_each(|found| println!("{found:#?}")),
+        Some("disks") => {
+            let found = serde_json::to_string(&probe::disks()?).map_err(|e| e.to_string())?;
+            println!("{found}");
+        }
         Some("plan") => {
             let plan = plan(&answers()?)?;
             plan.erased.iter().for_each(|what| println!("ERASED: {what}"));
