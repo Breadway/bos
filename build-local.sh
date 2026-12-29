@@ -428,6 +428,9 @@ for name in sorted(pkg_names):
         print(f"  baked license {lic_dest}")
 PY
 
+# Needs the programs and their desktop entries, so it comes after both.
+bash "$REPO/scripts/stage-own-apps.sh" "$AIROOTFS" "$STAGE/packages.x86_64"
+
 # --- Bake systemd user services for bakery-managed bread packages -----------
 # Historically only breadd.service was hand-committed to skel; every other
 # bakery package's service (breadbox-sync, breadmill, breadclipd, ...) was
