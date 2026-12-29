@@ -10,10 +10,14 @@ screen_w = Window.GetWidth();
 screen_h = Window.GetHeight();
 
 # --- logo (centred, slightly above the middle) ---
-logo.image  = Image("logo.png");
+# The picture has wide margins. It is sized by the screen, so that what is under
+# it fits on small ones.
+logo.size = screen_h * 0.62;
+if (logo.size > 1024) logo.size = 1024;
+logo.image  = Image("logo.png").Scale(logo.size, logo.size);
 logo.sprite = Sprite(logo.image);
 logo.x = screen_w / 2 - logo.image.GetWidth() / 2;
-logo.y = screen_h / 2 - logo.image.GetHeight() / 2 - 40;
+logo.y = screen_h * 0.44 - logo.image.GetHeight() / 2;
 logo.sprite.SetX(logo.x);
 logo.sprite.SetY(logo.y);
 logo.sprite.SetZ(1);
@@ -22,7 +26,7 @@ logo.sprite.SetZ(1);
 spinner.image  = Image("spinner.png");
 spinner.sprite = Sprite();
 spinner.cx = screen_w / 2;
-spinner.cy = logo.y + logo.image.GetHeight() + 60;
+spinner.cy = screen_h * 0.76;
 spinner.angle = 0;
 
 fun refresh_callback() {
@@ -42,8 +46,75 @@ fun show_status(text) {
     status.image = Image.Text(text, 0.945, 0.863, 0.741);
     status.sprite.SetImage(status.image);
     status.sprite.SetX(screen_w / 2 - status.image.GetWidth() / 2);
-    status.sprite.SetY(screen_h * 0.84);
+    status.sprite.SetY(screen_h * 0.86);
     status.sprite.SetZ(2);
 }
 Plymouth.SetMessageFunction(show_status);
 Plymouth.SetUpdateStatusFunction(show_status);
+
+# --- password for an encrypted disk (a field in place of the spinner) ---
+# Without these functions nothing says that a password is being waited for.
+password.field.image = Image("field.png");
+password.dot.image = Image("dot.png");
+password.asked = 0;
+password.again = 0;
+password.most = 24;
+
+password.field.sprite = Sprite();
+password.field.x = screen_w / 2 - password.field.image.GetWidth() / 2;
+password.field.y = spinner.cy - password.field.image.GetHeight() / 2;
+password.words.sprite = Sprite();
+
+fun show_words(sprite, text, y, red, green, blue) {
+    image = Image.Text(text, red, green, blue);
+    sprite.SetImage(image);
+    sprite.SetX(screen_w / 2 - image.GetWidth() / 2);
+    sprite.SetY(y);
+    sprite.SetZ(3);
+    sprite.SetOpacity(1);
+}
+
+fun show_password(prompt, typed) {
+    if (password.asked == 2 && typed == 0) password.again = 1;
+    if (typed > 0) password.again = 0;
+    password.asked = 1;
+    spinner.sprite.SetOpacity(0);
+    status.sprite.SetOpacity(0);
+    password.field.sprite.SetImage(password.field.image);
+    password.field.sprite.SetX(password.field.x);
+    password.field.sprite.SetY(password.field.y);
+    password.field.sprite.SetZ(2);
+    password.field.sprite.SetOpacity(1);
+    below = password.field.y + password.field.image.GetHeight() + 14;
+    if (password.again)
+        show_words(password.words.sprite, "That was not right. Try again.", below, 0.96, 0.76, 0.40);
+    else
+        show_words(password.words.sprite, "Enter the password for this disk", below, 0.62, 0.62, 0.62);
+
+    step = password.dot.image.GetWidth() + 6;
+    shown = typed;
+    if (shown > password.most) shown = password.most;
+    for (n = 0; n < password.most; n++) {
+        if (!password.dots[n]) {
+            password.dots[n] = Sprite(password.dot.image);
+            password.dots[n].SetX(password.field.x + 18 + n * step);
+            password.dots[n].SetY(spinner.cy - password.dot.image.GetHeight() / 2);
+            password.dots[n].SetZ(4);
+        }
+        if (n < shown) password.dots[n].SetOpacity(1);
+        else password.dots[n].SetOpacity(0);
+    }
+}
+Plymouth.SetDisplayPasswordFunction(show_password);
+
+fun show_normal() {
+    if (password.asked != 1) return;
+    password.asked = 2;
+    password.field.sprite.SetOpacity(0);
+    password.words.sprite.SetOpacity(0);
+    for (n = 0; n < password.most; n++)
+        if (password.dots[n]) password.dots[n].SetOpacity(0);
+    spinner.sprite.SetOpacity(1);
+    status.sprite.SetOpacity(1);
+}
+Plymouth.SetDisplayNormalFunction(show_normal);

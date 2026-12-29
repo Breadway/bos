@@ -41,9 +41,9 @@ the T2 security chip need external boot enabled in Recovery settings. Their
 keyboard and trackpad also need a patched kernel, which the BOS ISO does not
 include, so they are not supported out of the box.
 
-The installer does not provide a supported Windows dual-boot setup. Plan to
-use a whole disk for BOS; it will not shrink a Windows installation to make
-room alongside it.
+On UEFI, BOS can go in free space beside Windows, and the boot menu then offers
+both. The installer does not shrink a Windows partition: make at least 21 GiB of
+room first, with Disk Management in Windows. On BIOS, BOS takes the whole disk.
 
 The installer offers no disk-backed swap choices. BOS uses compressed zram
 swap in memory, which does not preserve a session across power loss. Disk
@@ -51,10 +51,10 @@ swap and hibernation are not supported by the installer.
 
 ## Recovery
 
-An update that breaks the system is recovered by **reboot → GRUB
-“snapshots” submenu** (grub-btrfs). Snapshot boots are writable through a
+An update that breaks the system is recovered by **reboot → the
+snapshots entry of the boot menu**. Snapshot boots are writable through a
 temporary overlay, so changes disappear after reboot. `snapper rollback`
-will not change what GRUB boots (`rootflags=subvol=@`).
+will not change what the boot menu starts (`rootflags=subvol=@`).
 
 `snapper rollback` swaps the default subvolume; the installed `grub.cfg`
 still boots `@`. Pick the grub-btrfs entry so the kernel command line

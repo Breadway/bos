@@ -1,10 +1,11 @@
 #!/bin/bash
-# Create the unprivileged BOS live user and its Hyprland session.
+# Create the unprivileged BOS live user and its desktop session: Knead, with
+# Hyprland if Knead cannot start.
 #
 # Hyprland refuses to run as root (superuser-privileges check), so the live
-# session must run as a normal user. Calamares (which does need root) is
-# launched onto the user's Wayland socket via passwordless sudo (see
-# bos-launch-calamares). Runs once at boot, before the tty1 autologin getty.
+# session must run as a normal user. The installer's window runs as that user
+# and calls bos-install through passwordless sudo. Runs once at boot, before the
+# tty1 autologin getty.
 set -e
 
 # Bakery user units live in /usr/lib/systemd/user. --global enable writes
@@ -19,7 +20,7 @@ fi
 # (hypr + bread config + bakery state): proper live-media functionality,
 # not an installer kiosk. Binaries are /usr/local, not skel.
 if ! id liveuser &>/dev/null; then
-    # Keep UID 1000 free for Calamares. 60001 is above Arch UID_MAX (60000),
+    # Keep UID 1000 free for the installed user. 60001 is above Arch UID_MAX (60000),
     # so normal useradd allocation does not advance past the live account.
     useradd -m -u 60001 -s /usr/bin/zsh liveuser
     for g in wheel video input audio storage power; do
@@ -51,16 +52,48 @@ fi
 # here, it was tried once and silently double-bound both actions.
 HYPR=/home/liveuser/.config/hypr/hyprland.lua
 install -d -m 0755 -o liveuser -g liveuser /home/liveuser/.config/hypr
-if ! grep -q bos-launch-calamares "$HYPR" 2>/dev/null; then
+if ! grep -q bos-installer "$HYPR" 2>/dev/null; then
     cat >>"$HYPR" <<'EOF'
 
 -- --- live-media installer (added by bos-live-setup; absent on installed system) ---
-hl.bind("SUPER + SHIFT + I", hl.dsp.exec_cmd("bos-launch-calamares"))
-hl.on("hyprland.start", function() hl.dispatch(hl.dsp.exec_cmd("bos-launch-calamares")) end)
+hl.bind("SUPER + SHIFT + I", hl.dsp.exec_cmd("bos-installer"))
+hl.window_rule({ name = "installer", match = { class = "^(com\\.breadway\\.installer)$" }, float = true, size = { 980, 700 } })
+hl.on("hyprland.start", function() hl.dispatch(hl.dsp.exec_cmd("bos-installer")) end)
 EOF
 fi
 
-# Start Hyprland on tty1 login; capture output and fall back to a shell so a
+# Knead reads the JSON files (and copies them to ~/.config/knead on its first
+# start), so the installer goes in there too.
+python3 - /home/liveuser/.config/hypr <<'PY'
+import json, pathlib, sys
+
+folder = pathlib.Path(sys.argv[1])
+
+
+def edit(name, key, entry):
+    path = folder / name
+    data = json.loads(path.read_text())
+    rows = data.setdefault(key, [])
+    if not any(row.get("command") == entry["command"] for row in rows):
+        rows.append(entry)
+        path.write_text(json.dumps(data, indent=2) + "\n")
+
+
+# Knead's rules for windows are only read from its own folder.
+rules = folder.parent / "knead" / "rules.json"
+rules.parent.mkdir(exist_ok=True)
+if not rules.exists():
+    rules.write_text(json.dumps([{"app": "com\\.breadway\\.installer", "float": True, "size": [980, 700]}]) + "\n")
+
+edit("autostart.json", "extra",
+     {"command": "[ \"$XDG_CURRENT_DESKTOP\" = Knead ] && exec bos-installer",
+      "label": "Installer", "enabled": True})
+edit("binds.json", "bindings",
+     {"action": "exec", "command": "bos-installer", "key": "I",
+      "mods": ["SUPER", "SHIFT"], "label": "Install BOS", "category": "apps"})
+PY
+
+# Start the desktop on tty1 login; capture output and fall back to a shell so a
 # failed compositor start is visible rather than a blank looping cursor.
 # liveuser's shell is zsh (see useradd above), which never sources
 # .bash_profile: this must be .zprofile (zsh's login-shell hook) or it never
@@ -75,9 +108,16 @@ if [[ "$(tty)" == /dev/tty1 ]] && [[ -z "$WAYLAND_DISPLAY" ]]; then
     printf '\033c' >/dev/tty1 2>/dev/null || true
     # Log to a user-writable path (/var/log is root-only; redirecting there
     # would fail and silently keep the compositor from ever launching).
-    start-hyprland &>/tmp/hyprland-live.log
+    begun=$SECONDS
+    knead-session
+    rc=$?
+    # A Knead that failed, or left at once, gives way to Hyprland.
+    if (( rc != 0 || SECONDS - begun < 20 )); then
+        start-hyprland &>/tmp/hyprland-live.log
+        rc=$?
+    fi
     printf '\033c' >/dev/tty1 2>/dev/null || true
-    echo "Hyprland exited (rc=$?). Log: /tmp/hyprland-live.log"
+    echo "Desktop exited (rc=$rc). Logs: ~/.local/state/knead/session.log, /tmp/hyprland-live.log"
     exec zsh -i
 fi
 EOF

@@ -202,13 +202,13 @@ find_esp_for_root() {
         fi
     done < <(lsblk -pnlo NAME,FSTYPE,PARTTYPE)
 
-    # Prefer an ESP that already has BOS or removable fallback bits.
+    # Prefer the one BOS starts from. Windows may have its own.
     local probe mp
     for dev in $best $(lsblk -pnlo NAME,FSTYPE | awk '$2 == "vfat" { print $1 }'); do
         [[ -n "$dev" ]] || continue
         mp="$(mktemp -d /tmp/bos-rescue.XXXXXX)" || continue
         if mount -o ro "$dev" "$mp" 2>/dev/null; then
-            if [[ -f "$mp/EFI/BOS/grubx64.efi" || -f "$mp/EFI/BOOT/BOOTX64.EFI" ]]; then
+            if [[ -d "$mp/EFI/BOS" ]]; then
                 umount "$mp" 2>/dev/null || true
                 rmdir "$mp" 2>/dev/null || true
                 printf '%s\n' "$dev"
@@ -352,14 +352,14 @@ print_plan() {
     # installed root itself; pre-mount $MNT is just an empty path.
     if [[ -d /sys/firmware/efi && ( "$MOUNTED_ROOT" == "1" || "${MNT:-}" == "/" ) ]]; then
         if [[ -d "${MNT}/var/lib/sbctl/keys" ]]; then
-            info "secure boot: sbctl keys found in target (GRUB rebuilt signed and re-signed)"
+            info "secure boot: sbctl keys found in target (the boot files will be signed)"
         else
-            info "secure boot: no sbctl keys in target (GRUB installed unsigned; Secure Boot must stay off)"
+            info "secure boot: no sbctl keys in target (the boot files are not signed; Secure Boot must stay off)"
         fi
     fi
     echo >&2
     info "A grub-btrfs snapshot boot is temporary; run bos-restore-snapshot <number> to keep it."
-    info "Use this helper to repair a broken GRUB."
+    info "Use this helper to repair a broken boot menu."
 }
 
 run_in_target() {
@@ -390,6 +390,10 @@ run_in_target() {
 }
 
 grub_commands_preview() {
+    if [[ -d /sys/firmware/efi && -f "${MNT:-}/usr/share/refind/refind_x64.efi" ]]; then
+        echo "  bos-refind-install" >&2
+        return
+    fi
     if [[ -d /sys/firmware/efi && -d "${MNT:-}/var/lib/sbctl/keys" ]]; then
         cat <<'EOF' >&2
   grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=BOS --recheck \
@@ -423,7 +427,7 @@ reinstall_grub() {
     info "root ${ROOT_DEV:-/}   ESP ${ESP_DEV:-n/a}   chroot $MNT"
     grub_commands_preview
     echo >&2
-    if ! confirm_yes "Reinstall GRUB now?"; then
+    if ! confirm_yes "Repair the boot menu now?"; then
         info "skipped"
         return 0
     fi
@@ -432,6 +436,9 @@ reinstall_grub() {
     local script
     script="$(cat <<'EOS'
 set -uo pipefail
+if [[ -d /sys/firmware/efi && -x /usr/local/bin/bos-refind-install && -f /usr/share/refind/refind_x64.efi ]]; then
+    exec /usr/local/bin/bos-refind-install
+fi
 ROOT_SRC="$(findmnt -no SOURCE / | sed 's/\[.*\]//')"
 if [[ "$(lsblk -no TYPE "$ROOT_SRC" 2>/dev/null)" == "crypt" ]]; then
     ROOT_ENCRYPTED=1
@@ -502,10 +509,10 @@ fi
 EOS
 )"
     if run_in_target "$script"; then
-        bold "GRUB reinstall finished."
+        bold "The boot menu was repaired."
         info "Firmware that lost its NVRAM entry can still boot EFI/BOOT/BOOTX64.EFI."
     else
-        warn "GRUB reinstall returned non-zero; see messages above"
+        warn "The boot menu was not fully repaired; see messages above"
         return 1
     fi
 }
@@ -531,8 +538,8 @@ menu_live() {
         print_plan
         cat <<'EOF' >&2
   1) arch-chroot into the installed system
-  2) Reinstall GRUB (NVRAM + --removable + grub-mkconfig)
-  3) Reinstall GRUB, then chroot
+  2) Repair the boot menu
+  3) Repair the boot menu, then chroot
   4) Unmount and quit
   q) Quit (leave mounts)
 EOF
@@ -560,7 +567,7 @@ menu_installed() {
     bold "Already running the installed BOS (not the live ISO)."
     info "Root and ESP are already mounted; chroot is not needed."
     print_plan
-    if confirm_yes "Reinstall GRUB on this running system?"; then
+    if confirm_yes "Repair the boot menu of this running system?"; then
         # Running on the installed root: no extra mount/chroot.
         local old_mnt="$MNT"
         MNT="/"
@@ -571,6 +578,9 @@ menu_installed() {
         fi
         bash -c "$(cat <<'EOS'
 set -uo pipefail
+if [[ -d /sys/firmware/efi && -x /usr/local/bin/bos-refind-install && -f /usr/share/refind/refind_x64.efi ]]; then
+    exec /usr/local/bin/bos-refind-install
+fi
 ROOT_SRC="$(findmnt -no SOURCE / | sed 's/\[.*\]//')"
 if [[ "$(lsblk -no TYPE "$ROOT_SRC" 2>/dev/null)" == "crypt" ]]; then
     ROOT_ENCRYPTED=1
@@ -650,8 +660,8 @@ main() {
     done
     bold "bos-rescue"
     info "Live-ISO recovery helper. Prints devices and asks YES before writing."
-    info "Use a GRUB snapshot entry for temporary recovery, then bos-restore-snapshot <number> to keep it."
-    info "Do not snapper-rollback: GRUB pins rootflags=subvol=@."
+    info "Use a snapshot in the boot menu for temporary recovery, then bos-restore-snapshot <number> to keep it."
+    info "Do not snapper-rollback: the boot menu pins rootflags=subvol=@."
     echo
 
     if already_on_installed; then

@@ -5,7 +5,7 @@
 # later `useradd -m` does not need per-home enablement. Bins live in
 # /usr/local; only per-user state comes from skel.
 #
-# Safe on the live image and in the Calamares post-install chroot.
+# Safe on the live image and in the installer's chroot.
 # Idempotent. Does not start units (no user session required).
 #
 # breadclipd is WantedBy=graphical-session.target. BOS does not activate

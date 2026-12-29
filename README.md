@@ -1,7 +1,7 @@
 # BOS: Bread Operating System
 
 An Arch-based, Hyprland desktop distribution that ships the [bread
-ecosystem](https://git.breadway.dev/Breadway) preconfigured. One Calamares install
+ecosystem](https://git.breadway.dev/Breadway) preconfigured. One install
 produces a themed, bootable Wayland desktop: no manual Arch bootstrap, no
 wiring up dotfiles, no per-tool bakery installs.
 
@@ -58,8 +58,8 @@ wiring up dotfiles, no per-tool bakery installs.
   Home backup is **Settings → Backup** (restic, local path or SFTP); zram
   swap; ufw firewall (deny-incoming, mDNS allowed). See
   [docs/hardware.md](docs/hardware.md).
-- **Security**: optional full-disk encryption is **LUKS1** (GRUB cannot unlock
-  LUKS2 + Argon2id). Secure Boot is **self-signed** via `sbctl`, not a
+- **Security**: optional full-disk encryption is **LUKS2** on UEFI and **LUKS1** on
+  BIOS (GRUB cannot unlock LUKS2 + Argon2id). Secure Boot is **self-signed** via `sbctl`, not a
   Microsoft-signed shim: the installer enrolls keys automatically when the
   firmware is in Setup Mode, and first boot tells you when BOS
   installed with Secure Boot off. Either way, `sudo bos-secureboot-enable`
@@ -71,7 +71,7 @@ wiring up dotfiles, no per-tool bakery installs.
 |---------|------|
 | **Bakery, required** | `bakery`, `bread` / `breadd`, `breadbar`, `breadbox` / `breadbox-sync`, `breadcrumbs`, `breadpad` / `breadman`, `breadpaper`, `bread-theme`, `breadclip` / `breadclipd`, `breadshot`, `bos-settings`, `breadhelp` (+ breadhelp content under `/usr/local/share/breadhelp/`) |
 | **Bakery, optional** | `bread-emit`, `bread-module-host`: baked when the verified stable index publishes them; skipped (not a failed bake) until bread ships them |
-| **pacman (`packages.x86_64`)** | `breadlock`, plus the rest of the distro (Hyprland, Calamares, Zen, …) |
+| **pacman (`packages.x86_64`)** | `breadlock`, plus the rest of the distro (Hyprland, Zen, …) |
 | **Not shipped (installable)** | `breadsearch` / `breadmill` (semantic file search): not baked, add it after install with `bakery install breadsearch` |
 | **Not shipped** | `breadcast`, `breadarr` |
 | **Deprecated** | `breadmon`: removed from the image; use BOS Settings → Displays for monitor layout |
@@ -83,8 +83,8 @@ The baked name list is [`iso/bread-lockfile.toml`](iso/bread-lockfile.toml)
 
 ## Repo layout
 
-This is an **ISO + Calamares + skel** repo. There is no Cargo workspace and
-no `bos-settings/` member; bos-settings and breadhelp live in their own
+This is an **ISO + installer + skel** repo. The only Cargo workspace is
+`installer/`. There is no `bos-settings/` member; bos-settings and breadhelp live in their own
 repos and arrive via bakery.
 
 ```
@@ -95,10 +95,9 @@ bos/
 │   ├── packages.x86_64            # live + installed pacman set
 │   └── airootfs/                  # files overlaid onto the image
 │       └── etc/
-│           ├── skel/              # live user defaults (hypr, kitty, gtk, …)
-│           └── calamares/         # installer config + post-install.sh
+│           └── skel/              # live user defaults (hypr, kitty, gtk, …)
+├── installer/                     # the installer: engine (bos-install) + Slint window (bos-installer)
 ├── packaging/                     # in-house PKGBUILDs for AUR-only deps
-│   ├── calamares/
 │   ├── bibata/
 │   ├── powerlevel10k/
 │   └── yay-bin/
@@ -177,8 +176,7 @@ builder's existing installation instead.
 
 ### Why some packages are in-house
 
-`calamares`, `zen-browser-bin`, `bibata-cursor-theme`, and `yay-bin` are
-AUR-only. BOS keeps a PKGBUILD for each under `packaging/` and republishes
+`zen-browser-bin`, `bibata-cursor-theme`, and `yay-bin` are AUR-only. BOS keeps a PKGBUILD for each under `packaging/` and republishes
 the built package to the `[breadway]` repo via a Forgejo Actions workflow
 (built on the self-hosted runner, published with a scoped registry
 token). Zen stable releases are checked every six hours and published to
@@ -391,38 +389,38 @@ until `dl.breadway.dev/arch` exists).
   Microsoft-signed shim (that needs going through Microsoft's own paid UEFI
   CA process). The live ISO is unsigned, so a machine with factory Secure
   Boot on must turn it off (or clear its keys) before the USB will boot.
-  Post-install enrolls BOS's own keys automatically when the firmware is
+  The installer enrolls BOS's own keys automatically when the firmware is
   already in Setup Mode (no vendor keys installed yet); otherwise BOS
   installs with Secure Boot off, records that outcome, and first boot
   shows a notice. To enable it later: clear the Secure Boot keys in
   firmware setup, boot BOS, run `sudo bos-secureboot-enable` (creates
-  keys if needed, enrolls them plus Microsoft's, signs GRUB and both
+  keys if needed, enrolls them plus Microsoft's, signs the boot menu and both
   kernels, and verifies each file), then enable Secure Boot in firmware.
   `bos-secureboot-enable --status` prints the live state at any time;
-  full walkthrough in [docs/secure-boot.md](docs/secure-boot.md). Installs
+  full walkthrough in [docs/secure-boot.md](docs/secure-boot.md). UEFI
+  systems start with rEFInd. Older installs that use GRUB and were
   done outside Setup Mode have GRUB built without the Secure Boot flags
   (`--disable-shim-lock`, `--sbat`, explicit modules), so
   `bos-secureboot-enable` rebuilds both GRUB copies with those flags before
   signing. The installer writes both an NVRAM entry and the removable
   `EFI/BOOT/BOOTX64.EFI` fallback either way.
-- **Disk encryption**: full-disk LUKS is available on the installer's "Erase
-  disk" page (Calamares' own checkbox) and on manually-created partitions;
-  BOS ships the matching `cryptsetup`/mkinitcpio/GRUB wiring so an encrypted
-  install actually boots (LUKS1, since GRUB doesn't support LUKS2 + Argon2id).
+- **Disk encryption**: "Encrypt BOS" in the installer encrypts everything but the
+  boot partition. UEFI systems ask for the password on the splash screen and use
+  LUKS2. BIOS systems ask in GRUB and use LUKS1.
 - **Snapshots assume btrfs**: the snapper/grub-btrfs tooling expects the default
-  btrfs subvolume layout the installer creates. Recovery is the GRUB
-  snapshots submenu, not `snapper rollback`; [docs/hardware.md](docs/hardware.md).
+  btrfs subvolume layout the installer creates. Recovery is the snapshots
+  entry of the boot menu, not `snapper rollback`; [docs/hardware.md](docs/hardware.md).
 - **`[breadway]` signatures**: `SigLevel = Required`; the signed repo at
   `dl.breadway.dev/arch` is live (db + every package `.sig`ned with the BOS
   release key). See [docs/signed-repo.md](docs/signed-repo.md).
 
 ## Recovery
 
-**An update broke something (system still boots):** reboot → **GRUB
-“snapshots” submenu** (grub-btrfs), then boot that entry.
+**An update broke something (system still boots):** reboot → **the
+snapshots entry of the boot menu**, then boot the one you want.
 
 BOS Settings → Snapshots lists each snapshot’s number, date, and
-description so you know which GRUB entry to pick. Booting one runs it
+description so you know which entry to pick. Booting one runs it
 as a temporary writable overlay, and its changes disappear at reboot.
 To make it permanent, run `sudo bos-restore-snapshot <number>` from the
 booted snapshot. Snapper is root only. Home files are
@@ -434,7 +432,7 @@ important snapshots. Cleanup also tries to keep at least 20% of the
 filesystem free and snapshots below 50% of filesystem space. These are
 space thresholds, so fewer snapshots may remain when the filesystem is full.
 
-Do **not** run `snapper rollback`. BOS GRUB pins `rootflags=subvol=@`;
+Do **not** run `snapper rollback`. The boot menu pins `rootflags=subvol=@`;
 `bos-restore-snapshot` preserves the old `@` and installs the selected
 snapshot at that path before rebooting. Details:
 [docs/hardware.md](docs/hardware.md).
@@ -442,34 +440,20 @@ snapshot at that path before rebooting. Details:
 A/B root swapping (SteamOS-style) is a **future** idea in DESIGN.md; it is
 not shipped.
 
-**The system won't boot (broken GRUB / lost EFI entry):**
+**The system won't boot (broken boot menu / lost EFI entry):**
 
 1. Boot the BOS ISO and open a terminal (`SUPER+Return`).
 2. Run `sudo bos-rescue`. It finds the installed btrfs `@` and the ESP,
-   prints the devices it will use, and asks `YES` before writing. It can
-   `arch-chroot` and/or reinstall GRUB with the same sequence the
-   installer uses (NVRAM + `--removable` + `grub-mkconfig`). If the target
-   has sbctl keys, it also rebuilds GRUB with the Secure Boot signing
-   flags and re-signs GRUB and the kernels, and says so in its plan.
-3. Manual equivalent, if you would rather type it:
+   prints the devices it will use, and asks `YES` before writing. On UEFI it runs
+   `bos-refind-install`, which writes rEFInd, the kernels, the menu and the
+   firmware entry again, and signs them if the target has sbctl keys. On BIOS,
+   and on older installs without rEFInd, it installs GRUB again.
+3. Manual equivalent on UEFI, if you would rather type it:
    ```sh
    mount -o subvol=@ /dev/sdXN /mnt
-   mount /dev/sdXP /mnt/boot/efi      # the EFI partition
+   mount /dev/sdXP /mnt/boot/efi      # the partition called BOSBOOT
    arch-chroot /mnt
-   GRUB_MODULES="all_video btrfs cat configfile cryptodisk echo fat font gfxterm gcry_rijndael gcry_sha1 gcry_sha256 gcry_sha512 halt linux ls luks luks2 normal part_gpt part_msdos png reboot search search_fs_uuid tpm"
-   # add gcry_rmd160 to GRUB_MODULES if / is LUKS
-   grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=BOS --recheck \
-       --disable-shim-lock --sbat /usr/share/grub/sbat.csv --modules="$GRUB_MODULES"
-   grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --recheck \
-       --disable-shim-lock --sbat /usr/share/grub/sbat.csv --modules="$GRUB_MODULES"
-   grub-mkconfig -o /boot/grub/grub.cfg
-   # Secure Boot enrolled machine only: re-sign, or it will not boot
-   # with Secure Boot on (skip this if /var/lib/sbctl/keys is absent):
-   sbctl sign -s /boot/efi/EFI/BOS/grubx64.efi
-   sbctl sign -s /boot/efi/EFI/BOOT/BOOTX64.EFI
-   sbctl sign -s /boot/vmlinuz-linux
-   sbctl sign -s /boot/vmlinuz-linux-lts   # if installed
-   sbctl sign-all -g
+   bos-refind-install
    ```
 
 **Firmware shows “no boot device”:** select `EFI/BOOT/BOOTX64.EFI` from the
@@ -477,10 +461,13 @@ firmware boot menu; the installer always writes that removable fallback.
 
 ## Boot architecture notes
 
-archiso keeps the kernel and initramfs outside the squashfs, so the installer
-stages them explicitly: a `shellprocess@kernel` step copies the kernel + ucode
-into the target `/boot` and writes a stock mkinitcpio preset before the native
-`initcpio` module builds the initramfs. GRUB is **not** installed by Calamares'
-`bootloader`/`grubcfg` modules (they leave the ESP empty in this layout);
-`post-install.sh` runs `grub-install` (NVRAM **and** `--removable`) +
-`grub-mkconfig` instead, which is the sequence verified to boot.
+`installer/crates/engine` makes the whole list of steps before anything is
+changed, and `bos-install plan` prints it. `bos-install run` carries it out as
+root and stops at the first step that fails. `bos-installer` is the window: it
+asks the questions, runs `bos-install`, and has no administrator rights itself.
+
+On UEFI, BOS gets a 1 GiB boot partition of its own and never writes to the one
+Windows uses. rEFInd and copies of the kernels are on it, because rEFInd has to
+read them before an encrypted disk is opened. `bos-refind-kernel-sync` copies
+them again after every kernel update. On BIOS, GRUB is used and BOS takes the
+whole disk.

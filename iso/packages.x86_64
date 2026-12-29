@@ -49,19 +49,19 @@ efibootmgr
 btrfs-progs
 dosfstools
 mtools
-# LUKS full-disk encryption: Calamares' partition module has encryption
-# support built in and enabled by default, but needs cryptsetup actually
-# present (live, to create the container; installed, to unlock at boot via
-# mkinitcpio's encrypt hook) or the checkbox leads to an unbootable system.
+# The boot menu of UEFI systems. BIOS systems use GRUB.
+refind
+# LUKS full-disk encryption: live, to create the container; installed, to
+# unlock it at boot with mkinitcpio's sd-encrypt hook.
 cryptsetup
 # Secure Boot key enrollment/signing (self-signed, see post-install.sh).
 # Ships its own pacman hook (zz-sbctl.hook) that re-signs the kernel/
 # bootloader automatically on every future update once enrolled.
 sbctl
-# squashfs-tools: provides unsquashfs, which Calamares' unpackfs module uses
-# to extract airootfs.sfs onto the target during install.
+# What bos-install copies and sets up the new system with: unsquashfs and
+# arch-chroot.
 squashfs-tools
-# rsync: unpackfs copies the unpacked rootfs onto the target with rsync.
+arch-install-scripts
 rsync
 # Live-ISO boot (archiso bootmodes: bios.syslinux + uefi.grub)
 # mkinitcpio-archiso provides the initramfs hooks that find and mount
@@ -196,10 +196,6 @@ vlc
 # mime-types dependency explicitly.
 zen-browser-bin
 mailcap
-
-# Installer: Calamares is AUR-only; built in-house and served from [breadway]
-# (calamares 3.4.x is already Qt6; there is no separate calamares-qt6 package)
-calamares
 
 # AUR helper: yay-bin is AUR-only (no AUR helper ships in the official
 # repos), so it's republished to [breadway] the same way (see

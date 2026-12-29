@@ -19,7 +19,7 @@ expected, not a broken download. You have two options:
 - **Automatic (Secure Boot on from the first boot):** in firmware setup,
   clear the Secure Boot keys so the firmware enters Setup Mode, then boot
   the USB and install. The installer detects Setup Mode, enrolls BOS keys,
-  and signs GRUB and both kernels. Kernel and GRUB updates keep working
+  and signs the boot menu and both kernels. Updates keep working
   because `sbctl` re-signs them automatically.
 
 Firmware key names and menus vary by vendor (Del, F2, or F10 usually opens
@@ -54,10 +54,14 @@ signed=no
 | `bios` | Booted via BIOS/CSM | Secure Boot does not apply. |
 | `unknown` | Could not read firmware state | Run `sudo sbctl status` and check efivars access. |
 
-`signed=` is `yes` only when GRUB and every installed kernel verify
+`signed=` is `yes` only when the boot menu and every installed kernel verify
 against the keys on disk.
 
 ## After installing (Secure Boot off path)
+
+UEFI systems installed with the current installer start with rEFInd. There is no
+GRUB on them to rebuild: rEFInd and the kernels beside it are signed. What is
+said about GRUB below is for older installs.
 
 1. Reboot into firmware setup and clear the Secure Boot keys as described
    above (Setup Mode). Save and exit.

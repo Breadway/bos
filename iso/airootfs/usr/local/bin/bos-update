@@ -3,7 +3,7 @@
 #
 # BOS packages come from two channels, so a full update touches both:
 #   1. pacman   : Arch base/desktop + the [breadway] repo (breadlock + AUR
-#                 republishes: calamares, zen-browser-bin, bibata, yay-bin,
+#                 republishes: zen-browser-bin, bibata, yay-bin,
 #                 powerlevel10k). [breadway] does NOT provide bos-settings
 #                 or other bakery desktop apps. Every transaction is
 #                 snapshotted by snap-pac; recover via the GRUB "snapshots"

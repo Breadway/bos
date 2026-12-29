@@ -1,0 +1,128 @@
+#!/bin/bash
+# bos-refind-kernel-sync: mirror installed kernels onto the ESP for rEFInd
+# and sign the copies for Secure Boot.
+#
+# rEFInd's btrfs driver cannot follow the root subvolume for a manual entry,
+# and the initramfs must be readable before root is unlocked, so the boot
+# menu loads kernel and initramfs from the ESP. This keeps those copies in
+# step with /boot, combines microcode with the initramfs into one file (a
+# single initrd= line, and no dependency on ucode files existing on some
+# installs), and signs the kernel copies with sbctl.
+#
+# Called by bos-refind-install, and by a pacman hook after linux / linux-lts
+# are upgraded or reinstalled. A no-op on BIOS installs: with no EFI/refind
+# on any candidate ESP it exits 0 without writing anything.
+#
+# Every write goes through a temporary file and a rename, so a power cut or a
+# failed copy cannot leave a truncated kernel behind.
+set -uo pipefail
+
+KERNELS=(linux linux-lts)
+ESP="${ESP:-}"
+DST_SUBDIR="EFI/BOS/kernel"
+KEYS_DIR="${KEYS_DIR:-/var/lib/sbctl/keys}"
+
+warn() { printf 'WARN: %s\n' "$*" >&2; }
+
+# Only a mounted vfat filesystem counts as the ESP. A plain /boot/EFI/refind
+# directory (left behind by an install that picked /boot by mistake, or a
+# system whose /boot is not the ESP) must not attract kernel copies the
+# firmware can never load.
+esp_fstype() { findmnt -no FSTYPE -T "$1" 2>/dev/null | head -n1; }
+
+detect_esp() {
+    local cand
+    if [[ -n "$ESP" ]]; then
+        [[ -d "$ESP/EFI/refind" ]] && return 0
+        return 1
+    fi
+    for cand in /boot/efi /efi /boot; do
+        if [[ -d "$cand/EFI/refind" ]] \
+           && [[ "$(esp_fstype "$cand")" == "vfat" ]]; then
+            ESP="$cand"
+            return 0
+        fi
+    done
+    return 1
+}
+
+put() {
+    local src="$1" dst="$2"
+    cp -f "$src" "$dst.tmp" || return 1
+    sync
+    mv -f "$dst.tmp" "$dst"
+}
+
+detect_esp || exit 0
+
+DST="$ESP/$DST_SUBDIR"
+install -d "$DST" || exit 1
+
+KEEP=()
+STATUS=0
+
+for name in "${KERNELS[@]}"; do
+    kernel="/boot/vmlinuz-$name"
+    initramfs="/boot/initramfs-$name.img"
+    [[ -f "$kernel" ]] || continue
+
+    put "$kernel" "$DST/vmlinuz-$name" \
+        || { warn "could not copy vmlinuz-$name to the ESP"; STATUS=1; }
+    KEEP+=("vmlinuz-$name")
+
+    if [[ ! -f "$initramfs" ]]; then
+        warn "$initramfs is missing; rEFInd cannot boot $name until mkinitcpio runs"
+        STATUS=1
+        continue
+    fi
+
+    combined="$DST/.initramfs-$name-combined.tmp"
+    : > "$combined" || { warn "could not create $combined"; STATUS=1; continue; }
+    ok=1
+    for ucode in intel-ucode.img amd-ucode.img; do
+        [[ -f "/boot/$ucode" ]] || continue
+        cat "/boot/$ucode" >> "$combined" || ok=0
+    done
+    cat "$initramfs" >> "$combined" || ok=0
+    if [[ "$ok" != "1" ]]; then
+        rm -f "$combined"
+        warn "could not build the combined initramfs for $name"
+        STATUS=1
+        continue
+    fi
+    sync
+    mv -f "$combined" "$DST/initramfs-$name-combined.img" \
+        || { warn "could not install the combined initramfs for $name"; rm -f "$combined"; STATUS=1; continue; }
+    KEEP+=("initramfs-$name-combined.img")
+done
+
+if (( ${#KEEP[@]} == 0 )); then
+    warn "no installed kernel found in /boot; nothing mirrored to $DST"
+    exit 1
+fi
+
+# Sign the ESP copies. The kernel rEFInd loads is the copy on the ESP, so the
+# signature has to be on that file, not only on /boot's original.
+if [[ -d "$KEYS_DIR" ]] && command -v sbctl >/dev/null; then
+    for file in "$DST"/vmlinuz-*; do
+        [[ -f "$file" ]] || continue
+        sbctl sign -s "$file" >/dev/null \
+            || { warn "could not sign $file (Secure Boot would reject this kernel)"; STATUS=1; }
+    done
+fi
+
+# Drop mirrors of kernels that are no longer installed (for example an
+# uninstalled linux-lts), so the ESP does not grow stale entries.
+for file in "$DST"/vmlinuz-* "$DST"/initramfs-*-combined.img; do
+    [[ -e "$file" ]] || continue
+    base="$(basename "$file")"
+    keep=0
+    for want in "${KEEP[@]}"; do
+        [[ "$base" == "$want" ]] && keep=1
+    done
+    (( keep )) || rm -f "$file"
+done
+
+sync
+printf 'Mirrored %d kernel file(s) to %s\n' "${#KEEP[@]}" "$DST"
+exit "$STATUS"

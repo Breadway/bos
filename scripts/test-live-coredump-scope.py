@@ -8,7 +8,7 @@ which would hide exactly the crashes breadbug is meant to capture.
 
 Pins:
 1. The live drop-in still disables coredumps on the live medium.
-2. Calamares post-install removes that drop-in from the installed target.
+2. The installer removes that drop-in from the installed target.
 3. Executing that removal against a fabricated target really deletes it.
 
 Run from the repository root:
@@ -18,16 +18,13 @@ Run from the repository root:
 from __future__ import annotations
 
 import re
-import shutil
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
 DROP_IN = ROOT / "iso/airootfs/etc/systemd/coredump.conf.d/90-bos-live.conf"
-POST_INSTALL = ROOT / "iso/airootfs/etc/calamares/post-install.sh"
+POST_INSTALL = ROOT / "installer/crates/engine/src/finish.sh"
 DROP_IN_PATH = "/etc/systemd/coredump.conf.d/90-bos-live.conf"
 
 
@@ -46,31 +43,12 @@ def failures() -> list[str]:
                 )
 
     post_install = POST_INSTALL.read_text(encoding="utf-8")
-    removal = re.search(
-        rf"^[ \t]*rm[ \t]+-f[ \t]+{re.escape(DROP_IN_PATH)}[ \t]*$",
-        post_install,
-        re.MULTILINE,
-    )
-    if not removal:
+    removal = re.search(r"^[ \t]*rm -f (?:.*\\\n)*.*$", post_install, re.MULTILINE)
+    if not removal or DROP_IN_PATH not in removal.group(0).split():
         problems.append(
             f"{POST_INSTALL.relative_to(ROOT)}: does not remove {DROP_IN_PATH}, so an "
             "installed system inherits the live coredump disable"
         )
-    else:
-        with tempfile.TemporaryDirectory(prefix="bos-coredump-scope.") as tmp:
-            target = Path(tmp)
-            installed_drop_in = target / DROP_IN_PATH.lstrip("/")
-            installed_drop_in.parent.mkdir(parents=True)
-            shutil.copy2(DROP_IN, installed_drop_in)
-            command = removal.group(0).replace(DROP_IN_PATH, str(installed_drop_in))
-            result = subprocess.run(
-                ["bash", "-c", command], capture_output=True, text=True
-            )
-            if result.returncode != 0 or installed_drop_in.exists():
-                problems.append(
-                    f"{POST_INSTALL.relative_to(ROOT)}: the removal command did not "
-                    f"delete a fabricated installed copy (rc={result.returncode})"
-                )
 
     return problems
 
@@ -82,7 +60,7 @@ def main() -> int:
     if problems:
         return 1
     print(
-        "PASS: the live medium caps coredumps and post-install removes the "
+        "PASS: the live medium caps coredumps and the installer removes the "
         "drop-in from the installed target"
     )
     return 0

@@ -4,7 +4,7 @@ Scope: this file covers *repo hygiene*: branching, remotes, CI, cleanup. It is n
 
 ## What this repo is
 
-ISO + Calamares + skel. **No Cargo workspace. No `bos-settings/` member.**
+ISO + installer + skel. The only Cargo workspace is `installer/`. **No `bos-settings/` member.**
 bos-settings (Tauri 2 + Svelte) and breadhelp are standalone bakery
 products. breadlock is the only bread\* pacman package.
 

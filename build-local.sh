@@ -125,7 +125,7 @@ fi
 # the [breadway] repo key so `pacstrap` can verify both repositories while
 # assembling the airootfs.
 # The same key is baked into the image at etc/pacman.d/breadway-repo.asc and
-# re-trusted on the live medium / installed target (calamares/post-install.sh).
+# re-trusted on the live medium / installed target (bos-install).
 BREADWAY_KEY_FPR="56203B86A110695AE7F310934AF3323D678EB5E2"
 BREADWAY_KEY_SRC="$REPO/iso/airootfs/etc/pacman.d/breadway-repo.asc"
 if ! pacman-key --config "$STAGE/pacman.conf" --list-keys "$BREADWAY_KEY_FPR" &>/dev/null; then
@@ -222,6 +222,21 @@ case "$BAKERY_TRACK" in
   stable) BAKERY_INDEX="$BAKERY_CACHE/index.json" ;;
   *)      BAKERY_INDEX="$BAKERY_CACHE/index-${BAKERY_TRACK}.json" ;;
 esac
+# breadlock comes from pacman, so it has to follow the same track as the bakery
+# apps, or an image of the newest apps gets the last stable login screen. The
+# installed system keeps the track too.
+if [[ "$BAKERY_TRACK" != stable ]]; then
+  python3 - "$BAKERY_TRACK" "$STAGE/pacman.conf" "$STAGE/airootfs/etc/pacman.conf" <<'PY'
+import sys
+track, *files = sys.argv[1:]
+block = f"[breadway-{track}]\nSigLevel = Required\nServer = https://dl.breadway.dev/arch-{track}/$arch\n\n"
+for name in files:
+    text = open(name).read()
+    at = text.index("\n[breadway]\n") + 1
+    open(name, "w").write(text[:at] + block + text[at:])
+PY
+  echo "=== taking breadlock from [breadway-$BAKERY_TRACK] ==="
+fi
 BAKERY_SHARE="$LAPTOP_HOME/.local/share"
 AIROOTFS="$STAGE/airootfs"
 IMAGE_BIN="$AIROOTFS/usr/local/bin"
@@ -259,6 +274,23 @@ install -d -m 0755 "$IMAGE_BIN" "$SKEL/.local/state/bakery" "$SKEL/.cache/bakery
 for b in "${BREAD_BINS[@]}"; do
   install -m 0755 "$BAKERY_BIN/$b" "$IMAGE_BIN/$b"
 done
+
+# breadweb is a CEF app: libcef and its resources live next to the binary.
+if [[ -x "$IMAGE_BIN/breadweb" ]]; then
+  for sidecar in libcef.so libEGL.so libGLESv2.so libvk_swiftshader.so libvulkan.so.1 icudtl.dat chrome_100_percent.pak chrome_200_percent.pak resources.pak v8_context_snapshot.bin chrome-sandbox vk_swiftshader_icd.json; do
+    if [[ -e "$BAKERY_BIN/$sidecar" ]]; then
+      install -m 0755 "$BAKERY_BIN/$sidecar" "$IMAGE_BIN/$sidecar"
+    fi
+  done
+  if [[ -d "$BAKERY_BIN/locales" ]]; then
+    cp -a "$BAKERY_BIN/locales" "$IMAGE_BIN/locales"
+  fi
+  if [[ ! -e "$IMAGE_BIN/libcef.so" ]]; then
+    echo "ERROR: breadweb baked without libcef.so: a browser that cannot start is a hollow ISO." >&2
+    exit 1
+  fi
+  echo "  baked breadweb CEF sidecars"
+fi
 
 # breadbin is also the window that other programs choose files with. Its portal
 # files are only there together with it: without the program behind them, no
@@ -547,12 +579,32 @@ echo "=== file_permissions after injection ==="; grep -A40 '^file_permissions=('
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(date +%s)}"
 echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH ($(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%d-%H-%M-%S-00))"
 
+# The installer is part of this repo. It is built as the user who called sudo, so
+# that its build folder does not end up belonging to root.
+echo "=== building the installer ==="
+as_builder=(env)
+[ -z "${SUDO_USER:-}" ] || as_builder=(sudo -u "$SUDO_USER" -H env)
+(cd "$REPO/installer" && "${as_builder[@]}" cargo build --release --locked)
+install -m 0755 "$REPO"/installer/target/release/{bos-install,bos-installer} "$IMAGE_BIN/"
+
 echo "=== running mkarchiso ==="
 # Fail closed: a previous kill -9 (untrappable, mounts left behind) aborts here
 # with the unmount hint instead of deleting across mounts.
 safe_rmtree "$WORK"
 mkdir -p "$OUT"
 mkarchiso -v -w "$WORK" -o "$OUT" "$STAGE"
+
+# A prebuilt installer can fall behind the libraries Arch ships, and then the
+# ISO boots and cannot install. Check that it and Knead can load what they need.
+unresolved="$(chroot "$WORK/x86_64/airootfs" bash -c \
+  'ldd /usr/local/bin/bos-install /usr/local/bin/bos-installer /usr/local/bin/knead /usr/local/bin/bread-shell 2>&1' \
+  | grep 'not found' | sort -u || true)"
+if [[ -n "$unresolved" ]]; then
+  echo "ERROR: the installer or Knead cannot load a library (rebuild it):" >&2
+  printf '%s\n' "$unresolved" >&2
+  rm -f -- "$OUT"/*.iso
+  exit 1
+fi
 
 echo "=== RESULT ==="
 if ls -lh "$OUT"/*.iso 2>/dev/null; then echo "ISO BUILT OK -> $OUT"; else echo "ISO BUILD FAILED"; exit 1; fi
