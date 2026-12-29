@@ -176,6 +176,7 @@ export component Notice inherits HorizontalLayout {
 
 // Scrolls what it holds. The wheel, a drag, and when focused the arrows.
 export component Scroller inherits Rectangle {
+    in property <length> spaced: Theme.space-base;
     public function take-focus() { keys.focus(); }
     function by(distance: length) {
         flick.content-y = clamp(flick.content-y + distance, min(0px, flick.height - flick.content-height), 0px);
@@ -202,7 +203,7 @@ export component Scroller inherits Rectangle {
                 width: flick.width;
                 height: flick.content-height;
                 alignment: start;
-                spacing: Theme.space-base;
+                spacing: root.spaced;
                 padding-left: Theme.space-base;
                 padding-right: Theme.space-base;
                 padding-top: Theme.space-snug;

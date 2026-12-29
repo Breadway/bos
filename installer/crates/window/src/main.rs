@@ -14,7 +14,7 @@ use std::{
 };
 
 use bos_install::{
-    disk::{GIB, Table},
+    disk::{GIB, Region, Table},
     job::{Answers, News},
     layout::{Firmware, LEAST, Place},
     probe::{self, Found},
@@ -87,6 +87,54 @@ fn find_disks() -> Result<Vec<Found>, String> {
     serde_json::from_slice(&said.stdout).map_err(|e| format!("The disks cannot be read: {e}"))
 }
 
+/// The disk as it will be with BOS in this place.
+fn slices(found: &Found, place: Place) -> Vec<Slice> {
+    let whole = found.disk.size.max(1) as f64;
+    let slice = |region: Region, kind: i32, name: String| Slice {
+        start: (region.start as f64 / whole) as f32,
+        size: (region.size as f64 / whole) as f32,
+        kind,
+        name: format!("{name}, {}", size(region.size)).into(),
+    };
+    let everything = Region {
+        start: 0,
+        size: found.disk.size,
+    };
+    let mut all = Vec::new();
+    for part in found.parts.iter().filter(|_| place != Place::Whole) {
+        if place == Place::Instead(part.number) {
+            all.push(slice(part.region, 1, "BOS".into()));
+            continue;
+        }
+        // A sliver of a few MiB is only in the way.
+        if part.region.size < GIB / 2 {
+            continue;
+        }
+        let name = if part.label.is_empty() {
+            format!("Partition {}", part.number)
+        } else {
+            part.label.clone()
+        };
+        all.push(slice(part.region, 0, name));
+    }
+    match place {
+        Place::Whole => all.push(slice(everything, 1, "BOS".into())),
+        Place::Free(room) => all.push(slice(room, 1, "BOS".into())),
+        Place::Instead(_) => {}
+    }
+    let free = found
+        .disk
+        .free(None)
+        .into_iter()
+        .filter(|r| r.size >= GIB && place != Place::Whole);
+    all.extend(
+        free.filter(|r| place != Place::Free(*r))
+            .map(|r| slice(r, 2, "Free".into())),
+    );
+    all.sort_by(|a, b| a.start.total_cmp(&b.start));
+    all
+}
+
 /// Every place on every disk, with the ones that lose nothing first.
 fn spots(disks: &[Found], firmware: Firmware) -> Vec<(usize, Place, Spot)> {
     let mut all = Vec::new();
@@ -96,6 +144,11 @@ fn spots(disks: &[Found], firmware: Firmware) -> Vec<(usize, Place, Spot)> {
             note: note.into(),
             loses: loses.into(),
             refused: refused.into(),
+            slices: model(if refused.is_empty() {
+                slices(&disks[disk], place)
+            } else {
+                Vec::new()
+            }),
         };
         all.push((disk, place, spot));
     };
@@ -302,26 +355,12 @@ fn draw_summary(window: &Installer, app: &App) {
         Place::Free(_) => {}
     }
     window.set_erased(model(erased.into_iter().map(Into::into).collect()));
-    let encrypted = if window.get_encrypt() {
-        "Encrypted"
+    let name = if found.model.is_empty() {
+        path
     } else {
-        "Not encrypted"
+        &found.model
     };
-    let summary = vec![
-        pick("Where", &format!("{}. {}", spot.title, spot.note), ""),
-        pick("Protection", encrypted, ""),
-        pick("Files", "btrfs, with snapshots to go back to", ""),
-        pick(
-            "Account",
-            &format!("{} ({})", window.get_full_name(), window.get_user()),
-            "",
-        ),
-        pick("Computer", &window.get_host(), ""),
-        pick("Language", &window.get_language(), ""),
-        pick("Keyboard", &window.get_keyboard(), ""),
-        pick("Time zone", &window.get_zone(), ""),
-    ];
-    window.set_summary(model(summary));
+    window.set_disk_name(name.into());
 }
 
 fn look_for_disks(window: &Installer, app: &Shared) {
@@ -626,7 +665,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
 #[cfg(test)]
 mod tests {
-    use bos_install::disk::{Disk, Partition, Region};
+    use bos_install::disk::{Disk, Partition};
     use bos_install::probe::Shown;
 
     use super::*;
@@ -668,6 +707,8 @@ mod tests {
     fn free_space_comes_first_and_says_it_keeps_the_rest() {
         let all = spots(&[found(false, false)], Firmware::Uefi);
         assert!(matches!(all[0].1, Place::Free(_)) && all[0].2.loses.is_empty());
+        let kinds: Vec<_> = all[0].2.slices.iter().map(|s| s.kind).collect();
+        assert_eq!(kinds, [2, 0, 1]);
         assert!(all[1..].iter().all(|(_, _, s)| s.loses.contains("Erases")));
         assert!(
             all.iter()

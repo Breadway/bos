@@ -88,6 +88,16 @@ export global Theme {
     in-out property <float> opacity-disabled: 0.4;
     // The widest a page's content gets, so that lines stay readable.
     in-out property <length> page-width: 720px;
+    // The side with the steps, and the narrowest window that still has it.
+    in-out property <length> rail-width: 232px;
+    in-out property <length> rail-from: 760px;
+    in-out property <length> hero-height: 220px;
+    // What is left under a picture that fills the page.
+    in-out property <length> hero-foot: 130px;
+    in-out property <length> size-step: 24px;
+    in-out property <length> size-logo: 40px;
+    in-out property <length> size-meter: 6px;
+    in-out property <length> size-disk-bar: 14px;
 
     // Derived from Knead's spring. Both are zero when motion is off.
     in-out property <duration> motion: 250ms;
