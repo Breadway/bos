@@ -201,6 +201,29 @@ icon_path() {
     fi
 }
 
+# The partitions Windows starts from, by their ids. BOS has a boot partition of
+# its own, so Windows is usually on another one.
+windows_volumes() {
+    local path type id at mounted
+    while read -r path type id; do
+        [[ "$type" == c12a7328-f81f-11d2-ba4b-00a0c93ec93b && -n "$id" ]] || continue
+        at="$(findmnt -no TARGET "$path" 2>/dev/null | head -n1)"
+        mounted=0
+        if [[ -z "$at" ]]; then
+            at="$(mktemp -d)" || continue
+            if ! mount -o ro "$path" "$at" 2>/dev/null; then
+                rmdir "$at"
+                continue
+            fi
+            mounted=1
+        fi
+        [[ -f "$at/EFI/Microsoft/Boot/bootmgfw.efi" ]] && echo "${id^^}"
+        if (( mounted )); then
+            umount "$at" && rmdir "$at"
+        fi
+    done < <(lsblk -nrpo PATH,PARTTYPE,PARTUUID 2>/dev/null)
+}
+
 render_conf() {
     local uuid subvol options tmp file name label icon
     uuid="$(root_uuid)"
@@ -253,14 +276,15 @@ render_conf() {
             echo
         done
 
-        if [[ -f "$ESP/EFI/Microsoft/Boot/bootmgfw.efi" ]]; then
+        while read -r volume; do
             echo "menuentry \"Windows\" {"
             icon="$(icon_path os_win11.png)"
             [[ -n "$icon" ]] && echo "    icon $icon"
+            echo "    volume $volume"
             echo "    loader /EFI/Microsoft/Boot/bootmgfw.efi"
             echo "}"
             echo
-        fi
+        done < <(windows_volumes)
 
         echo "# Rewritten by bos-refind-snapshots.service at every boot."
         echo "include snapshots.conf"

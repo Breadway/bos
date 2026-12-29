@@ -2,6 +2,8 @@
 //! one Windows makes is too small for our kernels. No other partition is
 //! written to.
 
+use serde::{Deserialize, Serialize};
+
 use crate::{
     Res,
     disk::{Disk, GIB, MIB, Region, Table, aligned},
@@ -18,13 +20,15 @@ const TYPE_EFI: &str = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B";
 const TYPE_BIOS: &str = "21686148-6449-6E6F-744E-656564454649";
 const TYPE_ROOT: &str = "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Firmware {
     Uefi,
     Bios,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Place {
     /// Everything on the disk goes.
     Whole,

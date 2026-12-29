@@ -5,7 +5,6 @@ use std::fmt;
 /// Never part of a plan, only named in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Secret {
-    Login,
     Disk,
 }
 

@@ -2,7 +2,9 @@
 //! be printed and tested, and only then done.
 
 pub mod disk;
+pub mod job;
 pub mod layout;
+pub mod probe;
 pub mod step;
 pub mod system;
 

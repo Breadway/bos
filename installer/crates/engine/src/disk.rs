@@ -1,6 +1,6 @@
 //! What is on a disk now, as `sfdisk --json` tells it.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{Res, fail};
 
@@ -8,7 +8,7 @@ pub const MIB: u64 = 1 << 20;
 pub const GIB: u64 = 1 << 30;
 
 /// Where something is, in bytes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Region {
     pub start: u64,
     pub size: u64,

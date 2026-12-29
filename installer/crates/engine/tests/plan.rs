@@ -16,7 +16,7 @@ fn choices() -> Choices {
         host: "toaster".into(),
         user: "alice".into(),
         full_name: "Alice Example".into(),
-        source: "/run/airootfs.sfs".into(),
+        sources: vec!["/run/airootfs.sfs".into()],
     }
 }
 
@@ -41,7 +41,7 @@ fn steps(choices: &Choices) -> Vec<Step> {
         root: "root".into(),
     };
     let layout = layout::plan(&disk, Place::Whole, choices.firmware, &parts).unwrap();
-    plan(choices, &layout, &ids()).unwrap()
+    plan(choices, "/dev/sdz", &layout, &ids()).unwrap()
 }
 
 fn at(steps: &[Step], words: &[&str]) -> usize {
@@ -155,7 +155,10 @@ fn odd_answers_are_refused() {
         },
     ];
     for choices in bad {
-        assert!(plan(&choices, &layout, &ids()).is_err(), "{choices:?}");
+        assert!(
+            plan(&choices, "/dev/sdz", &layout, &ids()).is_err(),
+            "{choices:?}"
+        );
     }
-    assert!(plan(&base, &layout, &ids()).is_ok());
+    assert!(plan(&base, "/dev/sdz", &layout, &ids()).is_ok());
 }

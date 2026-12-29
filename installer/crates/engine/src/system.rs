@@ -1,5 +1,7 @@
 //! From empty partitions to a BOS that has a user. The boot menu comes after.
 
+use serde::{Deserialize, Serialize};
+
 use crate::{
     Res, fail,
     layout::{Firmware, Layout},
@@ -7,7 +9,10 @@ use crate::{
 };
 
 pub const TARGET: &str = "/mnt/bos";
-const MAPPER: &str = "bos-root";
+pub const MAPPER: &str = "bos-root";
+const FINISH: &str = include_str!("finish.sh");
+const QUIET: &str = "quiet splash loglevel=3 vt.global_cursor_default=0 systemd.show_status=false \
+                     rd.systemd.show_status=false rd.udev.log_level=3";
 const OPTIONS: &str = "noatime,compress=zstd,space_cache=v2";
 
 /// Each is mounted by itself, so that going back to a snapshot of the system
@@ -22,7 +27,7 @@ const VOLUMES: [(&str, &str); 5] = [
 
 const GROUPS: &str = "wheel,users,lp,video,network,storage,audio,input";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Choices {
     pub firmware: Firmware,
     pub encrypt: bool,
@@ -36,8 +41,9 @@ pub struct Choices {
     pub host: String,
     pub user: String,
     pub full_name: String,
-    /// The packed system on the USB stick.
-    pub source: String,
+    /// The packed system on the USB stick, and what goes over it.
+    #[serde(default)]
+    pub sources: Vec<String>,
 }
 
 /// Chosen beforehand, like the ids of the partitions.
@@ -91,6 +97,10 @@ fn inside(title: &str, command: &[&str]) -> Step {
     Step::new(title, &[&["arch-chroot", TARGET], command].concat())
 }
 
+fn finish(title: &str, words: &[&str]) -> Step {
+    inside(title, &[&["bash", "-s", "--"], words].concat()).with(Input::Text(FINISH.into()))
+}
+
 pub fn fstab(choices: &Choices, ids: &FsIds) -> String {
     let mut text = String::from("# Made by the BOS installer.\n");
     for (volume, at) in VOLUMES {
@@ -104,7 +114,7 @@ pub fn fstab(choices: &Choices, ids: &FsIds) -> String {
     text
 }
 
-pub fn plan(choices: &Choices, layout: &Layout, ids: &FsIds) -> Res<Vec<Step>> {
+pub fn plan(choices: &Choices, disk: &str, layout: &Layout, ids: &FsIds) -> Res<Vec<Step>> {
     check(choices)?;
     if ids.boot.len() != 8 || !ids.boot.chars().all(|c| c.is_ascii_hexdigit()) {
         return fail("The boot partition needs an id of eight hex digits");
@@ -177,17 +187,12 @@ pub fn plan(choices: &Choices, layout: &Layout, ids: &FsIds) -> Res<Vec<Step>> {
         ));
     }
 
-    add(Step::new(
-        "Copying BOS",
-        &[
-            "unsquashfs",
-            "-force",
-            "-no-progress",
-            "-dest",
-            TARGET,
-            &choices.source,
-        ],
-    ));
+    for source in &choices.sources {
+        add(Step::new(
+            "Copying BOS",
+            &["unsquashfs", "-force", "-percentage", "-dest", TARGET, source],
+        ));
+    }
 
     let title = "Setting up the language and clock";
     add(file(title, "/etc/fstab", fstab(choices, ids)));
@@ -208,8 +213,12 @@ pub fn plan(choices: &Choices, layout: &Layout, ids: &FsIds) -> Res<Vec<Step>> {
     add(inside(title, &["test", "-f", &zone]));
     add(inside(title, &["ln", "-sf", &zone, "/etc/localtime"]));
     add(file(title, "/etc/hostname", format!("{}\n", choices.host)));
-    // Made again on the first start, so that no two computers share one.
-    add(file(title, "/etc/machine-id", "uninitialized\n".into()));
+    // Empty, so that the first start makes one and no two computers share it.
+    add(file(title, "/etc/machine-id", String::new()));
+    // Wi-Fi that was joined from the USB stick.
+    let networks = "/etc/NetworkManager/system-connections";
+    let copy = format!("[ ! -d {networks} ] || cp -a {networks}/. {TARGET}{networks}/");
+    add(Step::new(title, &["sh", "-c", &copy]));
 
     let title = "Making your account";
     // The live user goes first, with everything it had.
@@ -234,5 +243,43 @@ pub fn plan(choices: &Choices, layout: &Layout, ids: &FsIds) -> Res<Vec<Step>> {
     add(inside(title, &make));
     add(inside(title, &["chpasswd"]).with(Input::Login(user.into())));
     add(inside(title, &["passwd", "-l", "root"]));
+    let rule = format!("{TARGET}/etc/sudoers.d/10-installer");
+    let rule = Step::new(title, &["install", "-Dm440", "/dev/stdin", &rule]);
+    add(rule.with(Input::Text("%wheel ALL=(ALL:ALL) ALL\n".into())));
+    add(finish(title, &["desktop", user, &choices.layout]));
+
+    add(finish("Removing what only the USB stick needs", &["clean"]));
+    add(finish("Setting up updates", &["trust"]));
+
+    let title = "Making BOS start";
+    if choices.encrypt {
+        let key = if uefi { "none" } else { "/crypto_keyfile.bin" };
+        if !uefi {
+            // GRUB has asked for the password by then. The key saves asking again.
+            let path = format!("{TARGET}{key}");
+            let of = format!("of={path}");
+            add(Step::new(title, &["install", "-m600", "/dev/null", &path]));
+            add(Step::new(
+                title,
+                &["dd", "if=/dev/urandom", &of, "bs=512", "count=4", "status=none"],
+            ));
+            let add_key = ["cryptsetup", "luksAddKey", "--key-file", "-", &layout.root, &path];
+            add(Step::new(title, &add_key).with(Input::Secret(Secret::Disk)));
+        }
+        let line = format!("{MAPPER} UUID={} {key} luks\n", ids.luks);
+        add(file(title, "/etc/crypttab.initramfs", line));
+    }
+    add(file(title, "/etc/bos/kernel-options", format!("{QUIET}\n")));
+    let encrypted = if choices.encrypt { "encrypted" } else { "" };
+    add(finish(title, &["kernel", encrypted]));
+    if uefi {
+        add(finish(title, &["refind"]));
+    } else {
+        add(finish(title, &["grub", disk, encrypted]));
+    }
+    let title = "Finishing";
+    add(finish(title, &["snapshots", user]));
+    add(finish(title, &["services"]));
+    add(finish(title, &["firewall"]));
     Ok(steps)
 }
