@@ -11,7 +11,7 @@ Pins:
 1. The image overrides stock x11.conf by same basename in /etc/tmpfiles.d.
 2. Every session socket directory is created with mode 1777 root:root and no
    cleanup age, while boot-only lock rules remain.
-3. Calamares post-install keeps the override on installed systems (unpackfs
+3. The installer keeps the override on installed systems (it
    copies airootfs, so it must not be in the live-only removals).
 4. If systemd-tmpfiles is installed, cat-config confirms /etc wins over
    /usr/lib, --clean keeps sockets, and --remove --boot still removes stale
@@ -33,7 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 OVERRIDE = ROOT / "iso/airootfs/etc/tmpfiles.d/x11.conf"
-POST_INSTALL = ROOT / "iso/airootfs/etc/calamares/post-install.sh"
+POST_INSTALL = ROOT / "installer/crates/engine/src/finish.sh"
 OVERRIDE_PATH = "/etc/tmpfiles.d/x11.conf"
 
 NESTED_HARNESSES = (

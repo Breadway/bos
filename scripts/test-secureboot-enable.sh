@@ -210,6 +210,18 @@ run_helper "$C1" --dry-run > "$WORK/c5b.out" 2>&1; rc=$?
 expect_exit "dry-run enrolled: exits 0" 0 "$rc"
 expect_contains "dry-run enrolled: nothing to do" "$WORK/c5b.out" 'Nothing to do'
 
+# --- Case 5b: rEFInd: its files are signed and no GRUB is made ------------------
+C5R="$(make_case refind "$SETUP_JSON")"
+rm "$C5R/esp/EFI/BOS/grubx64.efi"
+mkdir -p "$C5R/esp/EFI/refind" "$C5R/esp/EFI/BOS/kernel"
+: > "$C5R/esp/EFI/refind/refind_x64.efi"
+: > "$C5R/esp/EFI/BOS/kernel/vmlinuz-linux"
+run_helper "$C5R" > "$WORK/c5r.out" 2>&1; rc=$?
+expect_exit "refind: enable exits 0" 0 "$rc"
+expect_contains "refind: rEFInd signed" "$C5R/signed.log" 'refind_x64.efi'
+expect_contains "refind: kernel on the ESP signed" "$C5R/signed.log" 'EFI/BOS/kernel/vmlinuz-linux'
+expect_not_contains "refind: no GRUB made" "$C5R/calls.log" 'grub-install'
+
 # --- Case 6: BIOS boot ---------------------------------------------------------
 C6="$(make_case bios "$OFF_JSON")"
 export BOS_SYSFS_EFI_OVERRIDE="$C6/no-efi"
@@ -222,9 +234,7 @@ unset BOS_SYSFS_EFI_OVERRIDE
 
 # --- Wiring guards -------------------------------------------------------------
 expect_contains "wiring: post-install records state" \
-    "$ROOT/iso/airootfs/etc/calamares/post-install.sh" 'secure-boot.state'
-expect_contains "wiring: post-install points at helper" \
-    "$ROOT/iso/airootfs/etc/calamares/post-install.sh" 'bos-secureboot-enable'
+    "$ROOT/installer/crates/engine/src/finish.sh" 'secure-boot.state'
 RESCUE_SIGNS="$(grep -c 'sbctl sign-all -g' "$ROOT/iso/airootfs/usr/local/bin/bos-rescue")"
 if [[ "$RESCUE_SIGNS" -ge 2 ]]; then ok "wiring: bos-rescue re-signs in both GRUB paths ($RESCUE_SIGNS)"; else bad "wiring: bos-rescue re-signs in both GRUB paths (found $RESCUE_SIGNS)"; fi
 expect_contains "wiring: profiledef installs helper" \

@@ -125,7 +125,7 @@ fi
 # the [breadway] repo key so `pacstrap` can verify both repositories while
 # assembling the airootfs.
 # The same key is baked into the image at etc/pacman.d/breadway-repo.asc and
-# re-trusted on the live medium / installed target (calamares/post-install.sh).
+# re-trusted on the live medium / installed target (bos-install).
 BREADWAY_KEY_FPR="56203B86A110695AE7F310934AF3323D678EB5E2"
 BREADWAY_KEY_SRC="$REPO/iso/airootfs/etc/pacman.d/breadway-repo.asc"
 if ! pacman-key --config "$STAGE/pacman.conf" --list-keys "$BREADWAY_KEY_FPR" &>/dev/null; then
@@ -579,6 +579,14 @@ echo "=== file_permissions after injection ==="; grep -A40 '^file_permissions=('
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(date +%s)}"
 echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH ($(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%d-%H-%M-%S-00))"
 
+# The installer is part of this repo. It is built as the user who called sudo, so
+# that its build folder does not end up belonging to root.
+echo "=== building the installer ==="
+as_builder=(env)
+[ -z "${SUDO_USER:-}" ] || as_builder=(sudo -u "$SUDO_USER" -H env)
+(cd "$REPO/installer" && "${as_builder[@]}" cargo build --release --locked)
+install -m 0755 "$REPO"/installer/target/release/{bos-install,bos-installer} "$IMAGE_BIN/"
+
 echo "=== running mkarchiso ==="
 # Fail closed: a previous kill -9 (untrappable, mounts left behind) aborts here
 # with the unmount hint instead of deleting across mounts.
@@ -589,8 +597,7 @@ mkarchiso -v -w "$WORK" -o "$OUT" "$STAGE"
 # A prebuilt installer can fall behind the libraries Arch ships, and then the
 # ISO boots and cannot install. Check that it and Knead can load what they need.
 unresolved="$(chroot "$WORK/x86_64/airootfs" bash -c \
-  'ldd /usr/bin/calamares /usr/lib/libcalamares*.so /usr/lib/calamares/modules/*/*.so \
-     /usr/local/bin/knead /usr/local/bin/bread-shell 2>&1' \
+  'ldd /usr/local/bin/bos-install /usr/local/bin/bos-installer /usr/local/bin/knead /usr/local/bin/bread-shell 2>&1' \
   | grep 'not found' | sort -u || true)"
 if [[ -n "$unresolved" ]]; then
   echo "ERROR: the installer or Knead cannot load a library (rebuild it):" >&2

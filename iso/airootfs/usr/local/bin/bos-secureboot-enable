@@ -46,7 +46,10 @@ boot_files() {
     local f
     for f in \
         "$ESP_DIR/EFI/BOS/grubx64.efi" \
+        "$ESP_DIR/EFI/refind/refind_x64.efi" \
         "$ESP_DIR/EFI/BOOT/BOOTX64.EFI" \
+        "$ESP_DIR/EFI/BOS/kernel/vmlinuz-linux" \
+        "$ESP_DIR/EFI/BOS/kernel/vmlinuz-linux-lts" \
         "$BOOT_DIR/vmlinuz-linux" \
         "$BOOT_DIR/vmlinuz-linux-lts"; do
         [[ -f "$f" ]] && printf '%s\n' "$f"
@@ -127,7 +130,10 @@ run() {
 # --disable-shim-lock, no SBAT, no explicit module list); signing that
 # binary can produce a GRUB that refuses to boot with Secure Boot enabled
 # (BOS-24 / PR #54). Must run before sign_boot_files.
+#
+# Systems that start with rEFInd have no GRUB, and nothing to rebuild.
 rebuild_grub_for_secureboot() {
+    [[ -f "$ESP_DIR/EFI/refind/refind_x64.efi" ]] && return 0
     local modules="all_video btrfs cat configfile cryptodisk echo fat font gfxterm gcry_rijndael gcry_sha1 gcry_sha256 gcry_sha512 halt linux ls luks luks2 normal part_gpt part_msdos png reboot search search_fs_uuid tpm"
     # Match post-install.sh: encrypted root needs gcry_rmd160 too.
     if command -v findmnt >/dev/null 2>&1 && command -v lsblk >/dev/null 2>&1; then

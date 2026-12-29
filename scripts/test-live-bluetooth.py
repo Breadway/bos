@@ -30,7 +30,7 @@ WANTS_LINK = (
     ROOT / "iso/airootfs/etc/systemd/system/bluetooth.target.wants/bluetooth.service"
 )
 EXPECTED_TARGET = "/usr/lib/systemd/system/bluetooth.service"
-POST_INSTALL = ROOT / "iso/airootfs/etc/calamares/post-install.sh"
+POST_INSTALL = ROOT / "installer/crates/engine/src/finish.sh"
 
 
 def failures() -> list[str]:

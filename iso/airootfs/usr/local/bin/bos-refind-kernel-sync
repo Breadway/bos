@@ -20,8 +20,7 @@ set -uo pipefail
 KERNELS=(linux linux-lts)
 ESP="${ESP:-}"
 DST_SUBDIR="EFI/BOS/kernel"
-MOK_KEY="${MOK_KEY:-/etc/bos/secureboot/bos-mok.key}"
-MOK_CRT="${MOK_CRT:-/etc/bos/secureboot/bos-mok.crt}"
+KEYS_DIR="${KEYS_DIR:-/var/lib/sbctl/keys}"
 
 warn() { printf 'WARN: %s\n' "$*" >&2; }
 
@@ -104,18 +103,11 @@ fi
 
 # Sign the ESP copies. The kernel rEFInd loads is the copy on the ESP, so the
 # signature has to be on that file, not only on /boot's original.
-if [[ -f "$MOK_KEY" && -f "$MOK_CRT" ]] && command -v sbsign >/dev/null; then
+if [[ -d "$KEYS_DIR" ]] && command -v sbctl >/dev/null; then
     for file in "$DST"/vmlinuz-*; do
         [[ -f "$file" ]] || continue
-        if ! sbsign --key "$MOK_KEY" --cert "$MOK_CRT" \
-                --output "$file.signed" "$file" >/dev/null 2>&1; then
-            warn "could not sign $file (Secure Boot would reject this kernel)"
-            rm -f "$file.signed"
-            STATUS=1
-            continue
-        fi
-        sync
-        mv -f "$file.signed" "$file"
+        sbctl sign -s "$file" >/dev/null \
+            || { warn "could not sign $file (Secure Boot would reject this kernel)"; STATUS=1; }
     done
 fi
 

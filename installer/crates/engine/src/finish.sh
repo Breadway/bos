@@ -10,11 +10,11 @@ clean() {
     rm -f /etc/systemd/system/getty@tty1.service.d/autologin.conf \
         /etc/systemd/system/bos-live-setup.service \
         /etc/systemd/system/multi-user.target.wants/bos-live-setup.service \
-        /usr/local/bin/bos-live-setup /usr/local/bin/bos-launch-calamares \
+        /usr/local/bin/bos-live-setup /usr/local/bin/bos-install /usr/local/bin/bos-installer \
         /etc/sudoers.d/99-bos-live /etc/systemd/coredump.conf.d/90-bos-live.conf \
         /etc/mkinitcpio.conf.d/archiso.conf
     local package
-    for package in calamares mkinitcpio-archiso mkinitcpio-nfs-utils memtest86+ memtest86+-efi edk2-shell syslinux; do
+    for package in mkinitcpio-archiso mkinitcpio-nfs-utils memtest86+ memtest86+-efi edk2-shell syslinux; do
         pacman -Qq "$package" &>/dev/null || continue
         pacman -Rs --noconfirm "$package" >/dev/null || note "$package was not removed"
     done
@@ -58,7 +58,21 @@ PRESET
     [[ -s /boot/initramfs-linux.img ]]
 }
 
+# Secure Boot keys are only made if the firmware is waiting for some.
 refind() {
+    local state=skipped-not-setup-mode waiting=False
+    waiting="$(sbctl status --json 2>/dev/null | python3 -c \
+        'import json, sys; print(json.load(sys.stdin).get("setup_mode", False))' 2>/dev/null)" || waiting=False
+    if [[ $waiting == True ]]; then
+        if sbctl create-keys && sbctl enroll-keys --microsoft; then
+            state=enrolled
+        else
+            state=signing-failed
+            note "Secure Boot keys could not be stored"
+        fi
+    fi
+    mkdir -p /var/lib/bos
+    printf 'state=%s\nsetup_mode=%s\n' "$state" "$waiting" > /var/lib/bos/secure-boot.state
     bos-refind-install
     [[ -s /boot/efi/EFI/BOS/kernel/vmlinuz-linux && -s /boot/efi/EFI/BOS/kernel/initramfs-linux-combined.img ]]
     [[ -s /boot/efi/EFI/BOOT/BOOTX64.EFI ]]
@@ -81,6 +95,8 @@ grub() {
     grub-mkconfig -o /boot/grub/grub.cfg
     command grep -q vmlinuz-linux /boot/grub/grub.cfg
     systemctl enable grub-btrfsd.service
+    mkdir -p /var/lib/bos
+    printf 'state=bios\nsetup_mode=False\n' > /var/lib/bos/secure-boot.state
 }
 
 # snapshots USER

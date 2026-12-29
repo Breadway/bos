@@ -27,9 +27,14 @@ while [[ "$conn" != "full" && "$tries" -lt 3 ]]; do
     tries=$((tries + 1))
 done
 
-if [[ "$conn" != "full" ]]; then
-    notify-send -u normal "BOS" "No internet yet, opening network setup so updates work." 2>/dev/null || true
-    if command -v nmtui &>/dev/null; then
-        kitty --class bos-netsetup --title "Connect to a network" -- nmtui connect 2>/dev/null || true
-    fi
+[[ "$conn" == "full" ]] && exit 0
+# Without Wi-Fi there is nothing to pick from: a cable connects by itself.
+nmcli -t -f TYPE device 2>/dev/null | grep -qx wifi || exit 0
+
+if [[ -n "${KNEAD_SOCKET:-}" ]]; then
+    knead msg '{"request":"do","action":"panel","open":"wifi"}' >/dev/null 2>&1 && exit 0
+fi
+notify-send -u normal "BOS" "No internet yet, opening network setup so updates work." 2>/dev/null || true
+if command -v nmtui &>/dev/null; then
+    kitty --class bos-netsetup --title "Connect to a network" -- nmtui connect 2>/dev/null || true
 fi

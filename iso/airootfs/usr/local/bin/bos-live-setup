@@ -3,9 +3,9 @@
 # Hyprland if Knead cannot start.
 #
 # Hyprland refuses to run as root (superuser-privileges check), so the live
-# session must run as a normal user. Calamares (which does need root) is
-# launched onto the user's Wayland socket via passwordless sudo (see
-# bos-launch-calamares). Runs once at boot, before the tty1 autologin getty.
+# session must run as a normal user. The installer's window runs as that user
+# and calls bos-install through passwordless sudo. Runs once at boot, before the
+# tty1 autologin getty.
 set -e
 
 # Bakery user units live in /usr/lib/systemd/user. --global enable writes
@@ -20,7 +20,7 @@ fi
 # (hypr + bread config + bakery state): proper live-media functionality,
 # not an installer kiosk. Binaries are /usr/local, not skel.
 if ! id liveuser &>/dev/null; then
-    # Keep UID 1000 free for Calamares. 60001 is above Arch UID_MAX (60000),
+    # Keep UID 1000 free for the installed user. 60001 is above Arch UID_MAX (60000),
     # so normal useradd allocation does not advance past the live account.
     useradd -m -u 60001 -s /usr/bin/zsh liveuser
     for g in wheel video input audio storage power; do
@@ -52,12 +52,12 @@ fi
 # here, it was tried once and silently double-bound both actions.
 HYPR=/home/liveuser/.config/hypr/hyprland.lua
 install -d -m 0755 -o liveuser -g liveuser /home/liveuser/.config/hypr
-if ! grep -q bos-launch-calamares "$HYPR" 2>/dev/null; then
+if ! grep -q bos-installer "$HYPR" 2>/dev/null; then
     cat >>"$HYPR" <<'EOF'
 
 -- --- live-media installer (added by bos-live-setup; absent on installed system) ---
-hl.bind("SUPER + SHIFT + I", hl.dsp.exec_cmd("bos-launch-calamares"))
-hl.on("hyprland.start", function() hl.dispatch(hl.dsp.exec_cmd("bos-launch-calamares")) end)
+hl.bind("SUPER + SHIFT + I", hl.dsp.exec_cmd("bos-installer"))
+hl.on("hyprland.start", function() hl.dispatch(hl.dsp.exec_cmd("bos-installer")) end)
 EOF
 fi
 
@@ -79,10 +79,10 @@ def edit(name, key, entry):
 
 
 edit("autostart.json", "extra",
-     {"command": "[ \"$XDG_CURRENT_DESKTOP\" = Knead ] && exec bos-launch-calamares",
+     {"command": "[ \"$XDG_CURRENT_DESKTOP\" = Knead ] && exec bos-installer",
       "label": "Installer", "enabled": True})
 edit("binds.json", "bindings",
-     {"action": "exec", "command": "bos-launch-calamares", "key": "I",
+     {"action": "exec", "command": "bos-installer", "key": "I",
       "mods": ["SUPER", "SHIFT"], "label": "Install BOS", "category": "apps"})
 PY
 

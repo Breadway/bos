@@ -10,7 +10,6 @@ Pins:
 1. iso/airootfs/etc/locale.gen generates at least en_US.UTF-8.
 2. iso/airootfs/etc/locale.conf LANG matches a locale generated there.
 3. The airootfs build hook actually runs locale-gen.
-4. Calamares still generates the locale chosen at install time on the target.
 
 Run from the repository root:
     python3 scripts/test-live-locale.py
@@ -28,8 +27,6 @@ REQUIRED_LOCALE = "en_US.UTF-8"
 LOCALE_GEN = ROOT / "iso/airootfs/etc/locale.gen"
 LOCALE_CONF = ROOT / "iso/airootfs/etc/locale.conf"
 CUSTOMIZE = ROOT / "iso/airootfs/root/customize_airootfs.sh"
-CALAMARES_SETTINGS = ROOT / "iso/airootfs/etc/calamares/settings.conf"
-CALAMARES_LOCALE = ROOT / "iso/airootfs/etc/calamares/modules/locale.conf"
 
 
 def active_locales(text: str) -> list[str]:
@@ -91,25 +88,6 @@ def failures() -> list[str]:
             "locale.gen is never generated"
         )
 
-    if not CALAMARES_SETTINGS.is_file() or not re.search(
-        r"^\s*-\s*localecfg\s*$",
-        CALAMARES_SETTINGS.read_text(encoding="utf-8"),
-        re.MULTILINE,
-    ):
-        problems.append(
-            f"{CALAMARES_SETTINGS.relative_to(ROOT)}: the exec sequence no longer runs "
-            "localecfg, so an installed system would not generate its chosen locale"
-        )
-
-    if not CALAMARES_LOCALE.is_file() or not re.search(
-        r"^localeGenPath:\s*\"/etc/locale\.gen\"\s*$",
-        CALAMARES_LOCALE.read_text(encoding="utf-8"),
-        re.MULTILINE,
-    ):
-        problems.append(
-            f"{CALAMARES_LOCALE.relative_to(ROOT)}: localeGenPath is not /etc/locale.gen"
-        )
-
     return problems
 
 
@@ -120,8 +98,7 @@ def main() -> int:
     if problems:
         return 1
     print(
-        "PASS: live image generates en_US.UTF-8, LANG matches it, and Calamares "
-        "still generates the install-time locale"
+        "PASS: live image generates en_US.UTF-8, and LANG matches it"
     )
     return 0
 

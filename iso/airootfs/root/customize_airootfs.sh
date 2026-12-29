@@ -6,10 +6,8 @@
 #
 # Purpose: trust the BOS release key (56203B86…) in the image's pacman
 # keyring so the signed [breadway] repo (SigLevel = Required,
-# https://dl.breadway.dev/arch) verifies both on the live medium and, via
-# calamares' unpackfs, which copies this squashfs to the target, on the
-# installed system. calamares/post-install.sh re-does this in the target
-# chroot as a fallback (unpackfs can skip /etc/pacman.d/gnupg).
+# https://dl.breadway.dev/arch) verifies on the live medium. The installer
+# makes a new keyring for the installed system.
 set -euo pipefail
 
 BREADWAY_KEY_FPR="56203B86A110695AE7F310934AF3323D678EB5E2"
@@ -32,10 +30,9 @@ fi
 # "Computer default (C)" and apps format dates and numbers in the C locale.
 locale-gen
 
-# Keep an installer-only copy of linux-lts. It must be available to
-# Calamares when the target is offline, but it is not installed on the live
-# medium. The unpackfs module copies this file into the target, and
-# bos-copy-kernel installs it before mkinitcpio and GRUB are configured.
+# Keep an installer-only copy of linux-lts, for installing without internet. It
+# is not installed on the live medium. The installer installs it in the new
+# system and then removes the copy.
 LTS_CACHE_DIR="/usr/share/bos/installer-packages"
 LTS_DOWNLOAD_DIR="$(mktemp -d)"
 trap 'rm -rf "$LTS_DOWNLOAD_DIR"' EXIT
