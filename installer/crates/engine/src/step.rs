@@ -15,6 +15,8 @@ pub enum Input {
     Nothing,
     Text(String),
     Secret(Secret),
+    /// `name:password`, with the login password.
+    Login(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +48,7 @@ impl fmt::Display for Step {
         match &self.input {
             Input::Nothing => Ok(()),
             Input::Text(text) => text.lines().try_for_each(|line| write!(f, "\n    < {line}")),
+            Input::Login(name) => write!(f, "\n    < {name}:the login password"),
             Input::Secret(which) => write!(f, "\n    < the {which:?} password"),
         }
     }

@@ -4,6 +4,7 @@
 pub mod disk;
 pub mod layout;
 pub mod step;
+pub mod system;
 
 pub type Res<T> = Result<T, String>;
 
