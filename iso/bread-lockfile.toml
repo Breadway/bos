@@ -54,6 +54,9 @@ required_bins = [
 # with breadhelp 0.3.0 and newer. Once the breadhelp pin below reaches 0.3.0,
 # scripts/ci-stage-bakery.py turns a missing tour into a bake error (BOS-105).
 optional_bins = [
+  # Notes and reminders for the panel of Knead. It comes with breadpad, whose
+  # service starts it, from the first release after 0.6.1.
+  "breadpadd",
   "breadhelp-tour",
   # The files app, next to nautilus. Baked once it has a stable release.
   "breadbin",
