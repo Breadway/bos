@@ -589,6 +589,9 @@ as_builder=(env)
 [ -z "${SUDO_USER:-}" ] || as_builder=(sudo -u "$SUDO_USER" -H env)
 (cd "$REPO/installer" && "${as_builder[@]}" cargo build --release --locked)
 install -m 0755 "$REPO"/installer/target/release/{bos-install,bos-installer} "$IMAGE_BIN/"
+if [[ -f "$REPO/THIRD_PARTY_NOTICES.txt" ]]; then
+  install -Dm644 "$REPO/THIRD_PARTY_NOTICES.txt" "$IMAGE_SHARE/licenses/bos/THIRD_PARTY_NOTICES.txt"
+fi
 
 echo "=== running mkarchiso ==="
 # Fail closed: a previous kill -9 (untrappable, mounts left behind) aborts here

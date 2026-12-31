@@ -472,3 +472,11 @@ Windows uses. rEFInd and copies of the kernels are on it, because rEFInd has to
 read them before an encrypted disk is opened. `bos-refind-kernel-sync` copies
 them again after every kernel update. On BIOS, GRUB is used and BOS takes the
 whole disk.
+
+## License
+
+The source code in this repository is licensed under the MIT License; see
+[LICENSE](LICENSE).
+
+Third-party components and their licences are listed in
+[THIRD_PARTY.md](THIRD_PARTY.md).
