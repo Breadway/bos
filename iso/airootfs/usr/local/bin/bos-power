@@ -158,9 +158,13 @@ cmd_follow() {
     fi
 
     # Fallback: detect profile changes made outside this manager (e.g. a UI
-    # invoking /usr/bin/tlpctl directly) and remember them as manual.
+    # invoking /usr/bin/tlpctl directly) and remember them as manual. Only
+    # trust a difference when the power source has not changed: on a plug or
+    # unplug, firmware or TLP can still select a profile before this helper
+    # runs, and that automatic choice must not be pinned as a manual override.
     current=$("$PROFILE_BIN" get 2>/dev/null || true)
-    if [ -n "$last_prof" ] && [ -n "$current" ] && [ "$current" != "$last_prof" ]; then
+    if [ -n "$last_src" ] && [ "$last_src" = "$src" ] && [ -n "$last_prof" ] && \
+       [ -n "$current" ] && [ "$current" != "$last_prof" ]; then
         if [ "$current" = "$desired" ]; then
             rm -f "$OVERRIDE_FILE"
         else

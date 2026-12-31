@@ -119,7 +119,72 @@ fn target_percent(lux: f64) -> i64 {
     pct.clamp(10.0, 100.0).round() as i64
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Reading {
+    Als(f64),
+    Camera,
+    Hold,
+}
+
+fn choose_source(source: &str, als: Option<(f64, f64)>, stuck_count: u32) -> Reading {
+    match source {
+        "camera" => Reading::Camera,
+        "als" => match als {
+            Some((raw, lux)) if !STUCK_RAW_VALUES.contains(&raw) => Reading::Als(lux),
+            _ => Reading::Hold,
+        },
+        _ => match als {
+            Some((raw, lux)) => {
+                if STUCK_RAW_VALUES.contains(&raw) {
+                    if stuck_count >= 3 {
+                        Reading::Camera
+                    } else {
+                        Reading::Hold
+                    }
+                } else {
+                    Reading::Als(lux)
+                }
+            }
+            None => Reading::Camera,
+        },
+    }
+}
+
+fn step_target(previous: i64, target: i64) -> i64 {
+    if target < previous {
+        // Room got darker: dim right away, including a 1-point step.
+        target
+    } else if target > previous {
+        // Room got brighter: climb by at most 2 points per sample.
+        target.min(previous + 2)
+    } else {
+        previous
+    }
+}
+
 fn brightness_percent() -> Option<i64> {
+    // Ask brightnessctl for the device it controls, so readings and writes
+    // always target the same backlight when acpi_video0 and intel_backlight
+    // both exist.
+    if let Ok(out) = Command::new(BRIGHTNESSCTL)
+        .args(["-c", "backlight", "-m", "info"])
+        .stderr(Stdio::null())
+        .output()
+    {
+        if out.status.success() {
+            let text = String::from_utf8_lossy(&out.stdout);
+            if let Some(line) = text.lines().next() {
+                let parts: Vec<&str> = line.split(',').collect();
+                if parts.len() >= 5 {
+                    if let (Ok(cur), Ok(top)) = (parts[2].parse::<f64>(), parts[4].parse::<f64>()) {
+                        if top > 0.0 {
+                            return Some((100.0 * cur / top).round() as i64);
+                        }
+                    }
+                }
+            }
+        }
+    }
     let mut devs: Vec<PathBuf> = fs::read_dir("/sys/class/backlight")
         .ok()?
         .filter_map(|e| e.ok().map(|e| e.path()))
@@ -249,48 +314,46 @@ fn camera_lux() -> Option<f64> {
     Some(lux)
 }
 
-fn apply_auto() -> bool {
-    match read_als_raw_lux() {
-        None => match camera_lux() {
+fn apply_reading(reading: Reading) -> bool {
+    match reading {
+        Reading::Als(lux) => {
+            apply_percent(target_percent(lux));
+            true
+        }
+        Reading::Camera => match camera_lux() {
             Some(cam) => {
                 apply_percent(target_percent(cam));
                 true
             }
+            // Black frame, closed shutter or no camera: hold current brightness.
             None => false,
         },
-        Some((raw, lux)) => {
-            if STUCK_RAW_VALUES.contains(&raw) {
-                match camera_lux() {
-                    Some(cam) => {
-                        apply_percent(target_percent(cam));
-                        true
-                    }
-                    None => {
-                        if raw == 0.0 {
-                            apply_percent(10);
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                }
-            } else {
-                apply_percent(target_percent(lux));
-                true
-            }
-        }
+        Reading::Hold => false,
     }
 }
 
-fn restore() {
-    if mode() == "auto" {
-        apply_auto();
+fn apply_auto() -> bool {
+    let reading = choose_source(&source_mode(), read_als_raw_lux(), 3);
+    apply_reading(reading)
+}
+
+fn restore_saved() -> bool {
+    Command::new(BRIGHTNESSCTL)
+        .args(["-c", "backlight", "-r"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+fn restore() -> bool {
+    if mode() == "auto" && apply_auto() {
+        true
     } else {
-        let _ = Command::new(BRIGHTNESSCTL)
-            .args(["-c", "backlight", "-r"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        // Dimming (hypridle or the sleep hook) saved the previous brightness
+        // with brightnessctl -s. Recover it if auto cannot compute a target.
+        restore_saved()
     }
 }
 
@@ -328,59 +391,72 @@ fn daemon() {
             last_target = None;
         }
 
-        let (raw, als_lux) = match read_als_raw_lux() {
-            Some(v) => v,
-            None => {
-                thread::sleep(Duration::from_secs(2));
-                continue;
+        let source = source_mode();
+        let als = read_als_raw_lux();
+        if let Some((raw, _)) = als {
+            if STUCK_RAW_VALUES.contains(&raw) {
+                stuck_count += 1;
+            } else {
+                stuck_count = 0;
             }
-        };
-
-        if STUCK_RAW_VALUES.contains(&raw) {
-            stuck_count += 1;
         } else {
             stuck_count = 0;
         }
 
-        let source = source_mode();
-        let mut use_camera = source == "camera" || (source == "auto" && stuck_count >= 3);
-        if source == "als" {
-            use_camera = false;
-        }
-
+        let reading = choose_source(&source, als, stuck_count);
         let lux;
-        if use_camera {
-            // Sampling every 10 s keeps the camera-light blink short and rare.
-            if let Some(t) = last_camera {
-                if t.elapsed() < Duration::from_secs(10) {
-                    thread::sleep(Duration::from_secs(2));
-                    continue;
-                }
+        match reading {
+            Reading::Als(als_lux) => {
+                lux = als_lux;
+                camera_fail_logged = false;
+                last_source = Some("als");
             }
-            last_camera = Some(Instant::now());
-            match camera_lux() {
-                Some(cam) => {
-                    camera_fail_logged = false;
-                    lux = cam;
-                    if last_source != Some("camera") {
-                        log("built-in light sensor stuck; using camera light estimate");
-                        last_source = Some("camera");
+            Reading::Hold => {
+                // A stuck reading during the 3-sample confirmation window, or
+                // no ALS in ALS-only mode: hold brightness.
+                thread::sleep(Duration::from_secs(2));
+                continue;
+            }
+            Reading::Camera => {
+                // Sampling every 10 s keeps the camera-light blink short and rare.
+                if let Some(t) = last_camera {
+                    if t.elapsed() < Duration::from_secs(10) {
+                        thread::sleep(Duration::from_secs(2));
+                        continue;
                     }
                 }
-                None => {
-                    // Sensor stuck and camera unavailable: leave brightness alone.
-                    if !camera_fail_logged {
-                        log("light sensor stuck and camera unavailable; holding brightness");
-                        camera_fail_logged = true;
+                last_camera = Some(Instant::now());
+                match camera_lux() {
+                    Some(cam) => {
+                        camera_fail_logged = false;
+                        lux = cam;
+                        if last_source != Some("camera") {
+                            if source == "camera" {
+                                log("camera source active; using camera light estimate");
+                            } else {
+                                log("built-in light sensor stuck; using camera light estimate");
+                            }
+                            last_source = Some("camera");
+                        }
                     }
-                    thread::sleep(Duration::from_secs(5));
-                    continue;
+                    None => {
+                        // Sensor stuck or camera forced and unavailable: leave
+                        // brightness alone.
+                        if !camera_fail_logged {
+                            if source == "camera" {
+                                log("camera unavailable; holding brightness");
+                            } else {
+                                log(
+                                    "light sensor stuck and camera unavailable; holding brightness",
+                                );
+                            }
+                            camera_fail_logged = true;
+                        }
+                        thread::sleep(Duration::from_secs(5));
+                        continue;
+                    }
                 }
             }
-        } else {
-            lux = als_lux;
-            camera_fail_logged = false;
-            last_source = Some("als");
         }
 
         smoothed = Some(match smoothed {
@@ -400,30 +476,14 @@ fn daemon() {
         });
         let target = target_percent(smoothed.unwrap_or(lux));
 
-        match last_target {
-            None => {
-                if brightness_percent() != Some(target) {
-                    apply_percent(target);
-                }
-                last_target = Some(target);
-            }
-            Some(prev) if target < prev - 1 => {
-                // Room got darker: dim right away.
-                if brightness_percent() != Some(target) {
-                    apply_percent(target);
-                }
-                last_target = Some(target);
-            }
-            Some(prev) if target > prev + 2 => {
-                // Room got brighter: climb by at most 2 points per 2 s.
-                let next_target = target.min(prev + 2);
-                if brightness_percent() != Some(next_target) {
-                    apply_percent(next_target);
-                }
-                last_target = Some(next_target);
-            }
-            _ => {}
+        let next_target = match last_target {
+            None => target,
+            Some(prev) => step_target(prev, target),
+        };
+        if brightness_percent() != Some(next_target) {
+            apply_percent(next_target);
         }
+        last_target = Some(next_target);
         thread::sleep(Duration::from_secs(2));
     }
 }
@@ -455,10 +515,66 @@ fn main() {
         "apply" => {
             apply_auto();
         }
-        "restore" => restore(),
+        "restore" => {
+            if !restore() {
+                std::process::exit(1);
+            }
+        }
         _ => {
             usage();
             std::process::exit(2);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn step_dims_immediately_and_limits_brightening() {
+        // 1-point darkening must apply at once.
+        assert_eq!(step_target(50, 49), 49);
+        // Big darkening jumps straight to the target.
+        assert_eq!(step_target(50, 20), 20);
+        // Brightening climbs by at most 2 points per sample, including 1-2 up.
+        assert_eq!(step_target(50, 51), 51);
+        assert_eq!(step_target(50, 52), 52);
+        assert_eq!(step_target(50, 53), 52);
+        assert_eq!(step_target(50, 90), 52);
+        // Unchanged target keeps the previous value.
+        assert_eq!(step_target(50, 50), 50);
+    }
+
+    #[test]
+    fn source_override_is_honored() {
+        let normal = Some((300.0, 120.0));
+        let stuck = Some((0.0, 0.0));
+
+        // ALS-only never asks for the camera; known-stuck raw values and a
+        // missing sensor hold the current brightness instead of dimming.
+        assert_eq!(choose_source("als", normal, 0), Reading::Als(120.0));
+        assert_eq!(choose_source("als", stuck, 5), Reading::Hold);
+        assert_eq!(choose_source("als", None, 5), Reading::Hold);
+
+        // Camera-only always uses the camera, even with a readable ALS.
+        assert_eq!(choose_source("camera", normal, 0), Reading::Camera);
+        assert_eq!(choose_source("camera", stuck, 5), Reading::Camera);
+        assert_eq!(choose_source("camera", None, 0), Reading::Camera);
+
+        // Auto uses ALS when healthy, waits out 3 stuck samples, then camera.
+        assert_eq!(choose_source("auto", normal, 0), Reading::Als(120.0));
+        assert_eq!(choose_source("auto", stuck, 1), Reading::Hold);
+        assert_eq!(choose_source("auto", stuck, 2), Reading::Hold);
+        assert_eq!(choose_source("auto", stuck, 3), Reading::Camera);
+        assert_eq!(choose_source("auto", None, 0), Reading::Camera);
+    }
+
+    #[test]
+    fn curve_clamps_to_ten_and_hundred() {
+        assert_eq!(target_percent(0.0), 10);
+        assert_eq!(target_percent(10.0), 33);
+        assert_eq!(target_percent(120.0), 57);
+        assert_eq!(target_percent(1_000_000.0), 100);
     }
 }

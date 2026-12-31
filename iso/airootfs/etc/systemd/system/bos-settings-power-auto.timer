@@ -1,0 +1,10 @@
+[Unit]
+Description=Keep the BOS power profile in sync with the power source
+
+[Timer]
+OnBootSec=15s
+OnUnitActiveSec=30s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

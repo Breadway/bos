@@ -2,12 +2,17 @@
 # BOS light sensor fix for SunplusIT Integrated RGB Camera (5986:2177).
 #
 # The USB HID light sensor stops sending new readings after suspend/resume.
-# pre:  when Auto brightness is on, dim to 10% so the screen does not wake
-#       bright in a dark room (does not touch brightnessctl's saved value).
+# pre:  when Auto brightness is on, save brightness and dim to 10% so the
+#       screen does not wake bright in a dark room.
 # post: power-cycle the USB camera/sensor, restart the sensor proxy, and apply
-#       the fresh light level.
+#       the fresh light level (or restore the saved brightness if that fails).
 
 find_user() {
+    name=$(getent passwd 1000 | cut -d: -f1)
+    if [ -n "$name" ] && [ -d /run/user/1000 ]; then
+        echo "$name"
+        return 0
+    fi
     for dir in /run/user/*; do
         uid=${dir##*/}
         [ "$uid" = 0 ] && continue
@@ -43,7 +48,7 @@ find_camera() {
 case "$1" in
     pre)
         if [ "$(cat "$MODE" 2>/dev/null)" = "auto" ]; then
-            /usr/bin/brightnessctl -c backlight set 10% >/dev/null 2>&1 || true
+            /usr/bin/brightnessctl -c backlight -s set 10% >/dev/null 2>&1 || true
         fi
         ;;
     post)
@@ -62,7 +67,11 @@ case "$1" in
         fi
         chmod 644 "$HOME_DIR/.config/bos-auto-brightness/refresh" 2>/dev/null || true
         if [ "$(cat "$MODE" 2>/dev/null)" = "auto" ] && [ -n "$USER_NAME" ]; then
-            runuser -u "$USER_NAME" -- /usr/local/bin/bos-auto-brightness restore >/dev/null 2>&1 || true
+            if ! runuser -u "$USER_NAME" -- env HOME="$HOME_DIR" /usr/local/bin/bos-auto-brightness restore >/dev/null 2>&1; then
+                # Fall back to the root brightnessctl save from the pre hook so
+                # the screen cannot stay at 10% after resume.
+                /usr/bin/brightnessctl -c backlight -r >/dev/null 2>&1 || true
+            fi
         fi
         ;;
 esac

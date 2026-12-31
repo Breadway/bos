@@ -34,6 +34,9 @@ intel-ucode
 # and the lock screen; upower exposes battery state. NOT power-profiles-daemon;
 # it conflicts with tlp.
 tlp
+# tlp-pd provides /usr/bin/tlpctl and tlp-pd.service, required by bos-power
+# and the bos-settings power-profile drop-in.
+tlp-pd
 tlp-rdw
 upower
 hypridle

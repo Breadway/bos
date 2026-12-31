@@ -23,7 +23,7 @@ if ! id liveuser &>/dev/null; then
     # Keep UID 1000 free for the installed user. 60001 is above Arch UID_MAX (60000),
     # so normal useradd allocation does not advance past the live account.
     useradd -m -u 60001 -s /usr/bin/zsh liveuser
-    for g in wheel video input audio storage power; do
+    for g in wheel video input audio storage power gamemode; do
         getent group "$g" >/dev/null 2>&1 && gpasswd -a liveuser "$g" >/dev/null || true
     done
     passwd -d liveuser >/dev/null
