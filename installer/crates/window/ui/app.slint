@@ -1,4 +1,4 @@
-import { Palette } from "std-widgets.slint";
+import { AboutSlint, Palette } from "std-widgets.slint";
 import { Button, Card, Glyph, Label, Note, Ring, Scroller, Title, Toggle, Words } from "parts.slint";
 import { Theme } from "theme.slint";
 
@@ -394,6 +394,7 @@ export component Installer inherits Window {
                     clicked => { root.go(n); }
                 }
                 Rectangle { vertical-stretch: 1; }
+                AboutSlint { height: 124px; }
                 if root.page < 5: Button { text: "Try BOS first"; clicked => { root.leave(); } }
             }
         }

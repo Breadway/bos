@@ -46,7 +46,7 @@ jobs:
           # mkarchiso validates grub-install on the *builder*, not the image.
           # archiso pulls syslinux/squashfs-tools/libisoburn; it does not pull grub.
           # rust and gcc build the installer.
-          pacman -Syu --noconfirm archiso grub curl python git minisign rust gcc pkgconf fontconfig libxkbcommon
+          pacman -Syu --noconfirm archiso grub curl python git minisign rust gcc pkgconf fontconfig libxkbcommon cargo-about
 
       - name: Determine tag and version
         id: vars
@@ -63,6 +63,12 @@ jobs:
         run: |
           git clone --branch "${{ steps.vars.outputs.tag }}" --depth 1 \
             "https://git.breadway.dev/${GITHUB_REPOSITORY}.git" /bos
+
+      - name: Generate installer third-party notices
+        run: |
+          set -euo pipefail
+          cd /bos/installer
+          cargo about generate --locked --config ../about.toml --output-file ../THIRD_PARTY_NOTICES.txt ../about.hbs
 
       - name: Stage bakery ecosystem from signed stable index
         run: |
@@ -98,6 +104,7 @@ jobs:
           mv "$(basename "$ISO")" "$ISO_NAME"
           sha256sum "$ISO_NAME" > SHA256SUMS
           cat SHA256SUMS
+          cp /bos/THIRD_PARTY_NOTICES.txt /bos-out/THIRD_PARTY_NOTICES.txt
 
       - name: Create unsigned draft candidate and upload assets
         env:
@@ -154,6 +161,7 @@ jobs:
 
           upload_asset "/bos-out/${ISO_NAME}"
           upload_asset "/bos-out/SHA256SUMS"
+          upload_asset "/bos-out/THIRD_PARTY_NOTICES.txt"
           require_draft
           echo 'Candidate ready only after this workflow completes successfully; offline signer must wait for completion.'
 
