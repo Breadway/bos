@@ -204,12 +204,14 @@ fn brightness_percent() -> Option<i64> {
     None
 }
 
-fn apply_percent(pct: i64) {
-    let _ = Command::new(BRIGHTNESSCTL)
-        .args(["set", &format!("{pct}%")])
+fn apply_percent(pct: i64) -> bool {
+    Command::new(BRIGHTNESSCTL)
+        .args(["-c", "backlight", "set", &format!("{pct}%")])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status();
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
 }
 
 fn v4l2(ctrl: &str) {
@@ -314,22 +316,24 @@ fn camera_lux() -> Option<f64> {
     Some(lux)
 }
 
-fn apply_reading(reading: Reading) -> bool {
+fn apply_reading_with<C, A>(reading: Reading, camera: C, mut apply: A) -> bool
+where
+    C: FnOnce() -> Option<f64>,
+    A: FnMut(i64) -> bool,
+{
     match reading {
-        Reading::Als(lux) => {
-            apply_percent(target_percent(lux));
-            true
-        }
-        Reading::Camera => match camera_lux() {
-            Some(cam) => {
-                apply_percent(target_percent(cam));
-                true
-            }
+        Reading::Als(lux) => apply(target_percent(lux)),
+        Reading::Camera => match camera() {
+            Some(cam) => apply(target_percent(cam)),
             // Black frame, closed shutter or no camera: hold current brightness.
             None => false,
         },
         Reading::Hold => false,
     }
+}
+
+fn apply_reading(reading: Reading) -> bool {
+    apply_reading_with(reading, camera_lux, apply_percent)
 }
 
 fn apply_auto() -> bool {
@@ -347,14 +351,30 @@ fn restore_saved() -> bool {
         .unwrap_or(false)
 }
 
-fn restore() -> bool {
-    if mode() == "auto" && apply_auto() {
+fn restore_policy<A, S>(is_auto: bool, wake_only: bool, apply_auto: A, restore_saved: S) -> bool
+where
+    A: FnOnce() -> bool,
+    S: FnOnce() -> bool,
+{
+    if is_auto {
+        if apply_auto() {
+            return true;
+        }
+        if wake_only {
+            return false;
+        }
+        restore_saved()
+    } else if wake_only {
+        // Wake after suspend in manual mode: the sleep hook did not dim or
+        // save anything, so do not apply a stale brightnessctl save.
         true
     } else {
-        // Dimming (hypridle or the sleep hook) saved the previous brightness
-        // with brightnessctl -s. Recover it if auto cannot compute a target.
         restore_saved()
     }
+}
+
+fn restore(wake_only: bool) -> bool {
+    restore_policy(mode() == "auto", wake_only, apply_auto, restore_saved)
 }
 
 fn start_service() {
@@ -481,7 +501,7 @@ fn daemon() {
             Some(prev) => step_target(prev, target),
         };
         if brightness_percent() != Some(next_target) {
-            apply_percent(next_target);
+            let _ = apply_percent(next_target);
         }
         last_target = Some(next_target);
         thread::sleep(Duration::from_secs(2));
@@ -489,7 +509,7 @@ fn daemon() {
 }
 
 fn usage() {
-    eprintln!("usage: bos-auto-brightness daemon|status|on|off|toggle|apply|restore");
+    eprintln!("usage: bos-auto-brightness daemon|status|on|off|toggle|apply|restore [--wake]");
 }
 
 fn main() {
@@ -516,7 +536,8 @@ fn main() {
             apply_auto();
         }
         "restore" => {
-            if !restore() {
+            let wake_only = args.get(1).map(|s| s.as_str()) == Some("--wake");
+            if !restore(wake_only) {
                 std::process::exit(1);
             }
         }
@@ -568,6 +589,132 @@ mod tests {
         assert_eq!(choose_source("auto", stuck, 2), Reading::Hold);
         assert_eq!(choose_source("auto", stuck, 3), Reading::Camera);
         assert_eq!(choose_source("auto", None, 0), Reading::Camera);
+    }
+
+    #[test]
+    fn apply_reading_reports_failure_and_fallback_plans() {
+        use std::cell::Cell;
+
+        // A failed brightnessctl set must report false so restore can fall back.
+        let last = Cell::new(None);
+        let ok = apply_reading_with(
+            Reading::Als(120.0),
+            || None,
+            |pct| {
+                last.set(Some(pct));
+                false
+            },
+        );
+        assert!(!ok);
+        assert_eq!(last.get(), Some(57));
+
+        // A black frame or missing camera holds and reports false.
+        let camera_called = Cell::new(false);
+        let ok = apply_reading_with(
+            Reading::Camera,
+            || {
+                camera_called.set(true);
+                None
+            },
+            |_| true,
+        );
+        assert!(!ok);
+        assert!(camera_called.get());
+
+        // Hold never applies or samples.
+        let applied = Cell::new(false);
+        let ok = apply_reading_with(
+            Reading::Hold,
+            || panic!("camera must not be sampled while holding"),
+            |_| {
+                applied.set(true);
+                true
+            },
+        );
+        assert!(!ok);
+        assert!(!applied.get());
+
+        // Camera success applies the mapped target for mean 18 (about 120 lux).
+        let ok = apply_reading_with(
+            Reading::Camera,
+            || Some(18.0),
+            |pct| {
+                last.set(Some(pct));
+                true
+            },
+        );
+        assert!(ok);
+        assert_eq!(last.get(), Some(39));
+    }
+
+    #[test]
+    fn restore_falls_back_only_when_needed_and_never_on_manual_wake() {
+        use std::cell::Cell;
+
+        // Auto apply succeeds: saved brightness is not touched.
+        let saved = Cell::new(false);
+        assert!(restore_policy(
+            true,
+            false,
+            || true,
+            || {
+                saved.set(true);
+                true
+            }
+        ));
+        assert!(!saved.get());
+
+        // Auto apply fails: plain restore uses the saved brightness fallback.
+        let saved = Cell::new(false);
+        assert!(restore_policy(
+            true,
+            false,
+            || false,
+            || {
+                saved.set(true);
+                true
+            }
+        ));
+        assert!(saved.get());
+
+        // Auto apply fails after suspend/wake: no stale save fallback.
+        let saved = Cell::new(false);
+        assert!(!restore_policy(
+            true,
+            true,
+            || false,
+            || {
+                saved.set(true);
+                true
+            }
+        ));
+        assert!(!saved.get());
+
+        // Manual plain restore still restores a dim save.
+        let saved = Cell::new(false);
+        assert!(restore_policy(
+            false,
+            false,
+            || panic!("manual must not auto-apply"),
+            || {
+                saved.set(true);
+                true
+            }
+        ));
+        assert!(saved.get());
+
+        // Manual wake is a no-op, so a stale save cannot change brightness.
+        let saved = Cell::new(false);
+        assert!(restore_policy(
+            false,
+            true,
+            || panic!("manual wake must not auto-apply"),
+            || {
+                saved.set(true);
+                true
+            }
+        ));
+        assert!(!saved.get());
     }
 
     #[test]
