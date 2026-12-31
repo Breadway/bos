@@ -587,6 +587,10 @@ echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH ($(date -u -d "@$SOURCE_DATE_EPOCH" +
 echo "=== building the installer ==="
 as_builder=(env)
 [ -z "${SUDO_USER:-}" ] || as_builder=(sudo -u "$SUDO_USER" -H env)
+echo "=== building bos-auto-brightness ==="
+(cd "$REPO/auto-brightness" && "${as_builder[@]}" cargo build --release --locked)
+install -m 0755 "$REPO/auto-brightness/target/release/bos-auto-brightness" "$IMAGE_BIN/"
+echo "=== building the installer ==="
 (cd "$REPO/installer" && "${as_builder[@]}" cargo build --release --locked)
 install -m 0755 "$REPO"/installer/target/release/{bos-install,bos-installer} "$IMAGE_BIN/"
 if [[ -f "$REPO/THIRD_PARTY_NOTICES.txt" ]]; then

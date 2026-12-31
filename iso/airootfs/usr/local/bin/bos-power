@@ -1,0 +1,257 @@
+#!/bin/sh
+# BOS power profile manager.
+#   performance / gaming : max gaming performance (auto on AC)
+#   power-saver / battery: battery saving (auto on battery)
+#   balanced             : normal
+#   auto                 : clear manual override and follow power source
+# Manual selections pin the profile for the current power source; plugging
+# or unplugging clears the pin and returns to automatic mode.
+set -eu
+
+PROFILE_BIN=/usr/bin/tlpctl
+STATE_DIR=/run/bos-power
+STATE_FILE=$STATE_DIR/state
+OVERRIDE_FILE=$STATE_DIR/override
+LOCK_FILE=$STATE_DIR/lock
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+log() { command -v logger >/dev/null 2>&1 && logger -t bos-power "$*" || true; }
+die() { echo "bos-power: $*" >&2; exit 1; }
+
+detect_source() {
+    ac=0
+    for s in /sys/class/power_supply/*; do
+        [ -f "$s/type" ] || continue
+        type=$(cat "$s/type" 2>/dev/null || true)
+        if [ "$type" = "Battery" ]; then
+            continue
+        fi
+        if [ -f "$s/online" ] && [ "$(cat "$s/online" 2>/dev/null || echo 0)" = "1" ]; then
+            ac=1
+        fi
+    done
+    if [ "$ac" = 1 ]; then echo ac; else echo battery; fi
+}
+
+auto_desired() {
+    [ "$1" = ac ] && echo performance || echo power-saver
+}
+
+normalize_profile() {
+    case "$1" in
+        performance|gaming|gaming-performance|max|max-performance) echo performance ;;
+        balanced) echo balanced ;;
+        power-saver|powersave|battery|battery-saver|saver) echo power-saver ;;
+        *) return 1 ;;
+    esac
+}
+
+state_get() {
+    [ -f "$STATE_FILE" ] || return 0
+    sed -n "s/^$1=//p" "$STATE_FILE" | tail -n 1
+}
+
+state_write() {
+    local src=$1 prof=$2
+    mkdir -p "$STATE_DIR"
+    printf 'last_source=%s\nlast_profile=%s\n' "$src" "$prof" > "$STATE_FILE.tmp"
+    chmod 644 "$STATE_FILE.tmp"
+    mv "$STATE_FILE.tmp" "$STATE_FILE"
+}
+
+wifi_powersave() {
+    local want=$1
+    for devpath in /sys/class/net/*; do
+        [ -d "$devpath/wireless" ] || continue
+        dev=$(basename "$devpath")
+        if command -v iw >/dev/null 2>&1; then
+            iw dev "$dev" set power_save "$want" >/dev/null 2>&1 || true
+        fi
+    done
+}
+
+apply_sysctls() {
+    local mode=$1
+    case "$mode" in
+        performance)
+            sysctl -q -w vm.swappiness=10 vm.dirty_writeback_centisecs=1500 vm.laptop_mode=0 vm.max_map_count=1048576 >/dev/null 2>&1 || true
+            wifi_powersave off
+            ;;
+        power-saver)
+            sysctl -q -w vm.swappiness=100 vm.dirty_writeback_centisecs=6000 vm.laptop_mode=5 vm.max_map_count=1048576 >/dev/null 2>&1 || true
+            wifi_powersave on
+            ;;
+        balanced)
+            sysctl -q -w vm.swappiness=100 vm.dirty_writeback_centisecs=1500 vm.laptop_mode=0 vm.max_map_count=1048576 >/dev/null 2>&1 || true
+            wifi_powersave on
+            ;;
+    esac
+}
+
+apply_profile() {
+    local profile=$1 src=$2
+    local current
+    current=$("$PROFILE_BIN" get 2>/dev/null || true)
+    if [ "$current" != "$profile" ]; then
+        "$PROFILE_BIN" set "$profile" >/dev/null 2>&1 || die "failed to set TLP profile $profile"
+        i=0
+        while [ "$i" -lt 100 ]; do
+            current=$("$PROFILE_BIN" get 2>/dev/null || true)
+            [ "$current" = "$profile" ] && break
+            sleep 0.1
+            i=$((i + 1))
+        done
+        [ "$current" = "$profile" ] || die "timed out waiting for TLP profile $profile"
+    fi
+    apply_sysctls "$profile"
+    state_write "$src" "$profile"
+}
+
+with_lock() {
+    mkdir -p "$STATE_DIR"
+    exec 9>"$LOCK_FILE"
+    flock 9
+}
+
+write_override() {
+    printf '%s %s\n' "$1" "$2" > "$OVERRIDE_FILE.tmp"
+    chmod 644 "$OVERRIDE_FILE.tmp"
+    mv "$OVERRIDE_FILE.tmp" "$OVERRIDE_FILE"
+}
+
+cmd_set() {
+    [ $# -eq 1 ] || die "set needs a profile"
+    profile=$(normalize_profile "$1") || die "unknown profile: $1"
+    with_lock
+    src=$(detect_source)
+    desired=$(auto_desired "$src")
+    if [ "$profile" = "$desired" ]; then
+        rm -f "$OVERRIDE_FILE"
+    else
+        write_override "$profile" "$src"
+    fi
+    apply_profile "$profile" "$src"
+    log "manual profile $profile on $src (auto desired: $desired)"
+    echo "$profile"
+}
+
+# Timer helper: follow AC/battery and keep a same-source manual override.
+cmd_follow() {
+    with_lock
+    src=$(detect_source)
+    desired=$(auto_desired "$src")
+    last_src=$(state_get last_source)
+    last_prof=$(state_get last_profile)
+
+    # Source changed: clear any manual override from the previous source.
+    if [ -n "$last_src" ] && [ "$last_src" != "$src" ]; then
+        rm -f "$OVERRIDE_FILE"
+    fi
+
+    # Ignore/remove an override pinned to a different source.
+    if [ -f "$OVERRIDE_FILE" ]; then
+        op=$(awk '{print $1}' "$OVERRIDE_FILE" 2>/dev/null || true)
+        os=$(awk '{print $2}' "$OVERRIDE_FILE" 2>/dev/null || true)
+        if [ -z "$op" ] || [ "$os" != "$src" ] || ! normalize_profile "$op" >/dev/null 2>&1; then
+            rm -f "$OVERRIDE_FILE"
+        fi
+    fi
+
+    # Fallback: detect profile changes made outside this manager (e.g. a UI
+    # invoking /usr/bin/tlpctl directly) and remember them as manual.
+    current=$("$PROFILE_BIN" get 2>/dev/null || true)
+    if [ -n "$last_prof" ] && [ -n "$current" ] && [ "$current" != "$last_prof" ]; then
+        if [ "$current" = "$desired" ]; then
+            rm -f "$OVERRIDE_FILE"
+        else
+            write_override "$current" "$src"
+        fi
+    fi
+
+    if [ -f "$OVERRIDE_FILE" ]; then
+        chosen=$(awk '{print $1}' "$OVERRIDE_FILE")
+    else
+        chosen=$desired
+    fi
+    apply_profile "$chosen" "$src"
+}
+
+# Explicit user choice: clear any override and follow the power source now.
+cmd_auto() {
+    with_lock
+    rm -f "$OVERRIDE_FILE"
+    src=$(detect_source)
+    desired=$(auto_desired "$src")
+    apply_profile "$desired" "$src"
+    log "auto profile $desired on $src (override cleared)"
+    echo "$desired"
+}
+
+cmd_status() {
+    src=$(detect_source)
+    desired=$(auto_desired "$src")
+    current=$("$PROFILE_BIN" get 2>/dev/null || echo unknown)
+    override=none
+    [ -f "$OVERRIDE_FILE" ] && override=$(cat "$OVERRIDE_FILE" 2>/dev/null || echo none)
+    last_src=$(state_get last_source)
+    last_prof=$(state_get last_profile)
+    echo "power source : $src"
+    echo "auto profile : $desired"
+    echo "tlp profile  : $current"
+    echo "override     : $override"
+    echo "last applied : ${last_prof:-none} (${last_src:-none})"
+    echo "no_turbo     : $(cat /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null || echo n/a)"
+    echo "epp          : $(cat /sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference 2>/dev/null || echo n/a)"
+    echo "platform     : $(cat /sys/firmware/acpi/platform_profile 2>/dev/null || echo n/a)"
+    echo "gpu profile  : $(cat /sys/class/drm/card0/device/tile0/gt0/freq0/power_profile 2>/dev/null || echo n/a)"
+    echo "swappiness   : $(cat /proc/sys/vm/swappiness 2>/dev/null || echo n/a)"
+    for devpath in /sys/class/net/*; do
+        [ -d "$devpath/wireless" ] || continue
+        dev=$(basename "$devpath")
+        echo "wifi $dev  : $(iw dev "$dev" get power_save 2>/dev/null | sed 's/^Power save: //')"
+    done
+}
+
+usage() {
+    cat <<'USAGE'
+Usage: bos-power <command> [profile]
+
+Commands:
+  auto                     Follow AC/battery automatically (clears override)
+  follow                   Timer helper: follow source, keep a manual override
+  set <profile>            Select profile manually (pins until power changes)
+  performance | gaming     Max gaming performance (same as: set performance)
+  balanced                 Balanced
+  power-saver | battery    Battery saver (same as: set power-saver)
+  status                   Show current source, profile and overrides
+
+On AC the automatic profile is performance (gaming tuned).
+On battery it is power-saver (battery tuned).
+Selecting performance on battery overrides auto until you plug/unplug or run
+`bos-power auto`. The BOS Settings power buttons use this manager too.
+USAGE
+}
+
+action=${1:-status}
+[ $# -gt 0 ] && shift
+case "$action" in
+    auto|follow|set|performance|gaming|max|max-performance|balanced|power-saver|powersave|battery|battery-saver|saver)
+        if [ "$(id -u)" -ne 0 ]; then
+            if sudo -n true 2>/dev/null; then
+                exec sudo -n -- "$0" "$action" "$@"
+            fi
+            exec pkexec "$0" "$action" "$@"
+        fi
+        ;;
+esac
+case "$action" in
+    auto) cmd_auto "$@" ;;
+    follow) cmd_follow "$@" ;;
+    set) cmd_set "$@" ;;
+    performance|gaming|max|max-performance) cmd_set "$action" ;;
+    balanced) cmd_set balanced ;;
+    power-saver|powersave|battery|battery-saver|saver) cmd_set power-saver ;;
+    status) cmd_status ;;
+    -h|--help|help) usage ;;
+    *) usage >&2; exit 2 ;;
+esac

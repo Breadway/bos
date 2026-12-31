@@ -41,4 +41,8 @@ file_permissions=(
     ["/usr/local/bin/bos-secureboot-enable"]="0:0:755"
     ["/usr/local/bin/bos-nvidia-setup"]="0:0:755"
     ["/usr/local/bin/bos-enable-bakery-user-units"]="0:0:755"
+    ["/usr/local/bin/bos-auto-brightness"]="0:0:755"
+    ["/usr/local/bin/bos-power"]="0:0:755"
+    ["/usr/local/bin/tlpctl"]="0:0:755"
+    ["/usr/lib/systemd/system-sleep/90-bos-als-reset.sh"]="0:0:755"
 )

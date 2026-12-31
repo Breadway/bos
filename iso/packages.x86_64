@@ -219,6 +219,11 @@ yay-bin
 
 # Input / screen utilities
 brightnessctl
+# Light sensor proxy (turn screen, automatic brightness) and camera tools for
+# the automatic brightness fallback when the HID light sensor is stuck.
+iio-sensor-proxy
+v4l-utils
+ffmpeg
 grim
 slurp
 # Clipboard (Wayland copy/paste; also clipboard screenshots) and media keys.
@@ -231,6 +236,13 @@ playerctl
 awww
 # Boot splash (BOS logo + spinner instead of kernel text).
 plymouth
+
+# Gaming: GameMode raises game priority with CPU tuning left to TLP; MangoHud
+# draws the FPS and hardware overlay. Both have 32-bit builds for Steam games.
+gamemode
+lib32-gamemode
+mangohud
+lib32-mangohud
 
 # Media codecs: GStreamer plugins for video thumbnails in nautilus, browser
 # media, and general playback. bad/ugly add patent-encumbered formats (H.264 etc).
