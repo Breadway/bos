@@ -1,6 +1,5 @@
 # Rust build artifacts
 /target/
-/auto-brightness/target/
 **/*.pdb
 
 # Editor / IDE
