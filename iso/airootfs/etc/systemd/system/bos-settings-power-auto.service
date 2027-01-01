@@ -1,8 +1,0 @@
-[Unit]
-Description=Apply the BOS automatic power profile
-After=tlp-pd.service tlp.service
-Wants=tlp-pd.service
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/bin/bos-power follow

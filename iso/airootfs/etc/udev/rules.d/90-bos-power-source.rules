@@ -1,3 +1,0 @@
-# Re-evaluate BOS automatic power profile immediately when mains power changes.
-SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_TYPE}=="Mains", ACTION=="change", RUN+="/usr/bin/systemctl --no-block restart bos-settings-power-auto.service"
-SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_TYPE}=="Mains", ACTION=="add", RUN+="/usr/bin/systemctl --no-block restart bos-settings-power-auto.service"

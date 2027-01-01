@@ -1,8 +1,8 @@
 use bos_install::{
-    disk::{Disk, Table, GIB},
+    disk::{Disk, GIB, Table},
     layout::{self, Firmware, Ids, Place},
     step::{Input, Secret, Step},
-    system::{fstab, plan, Choices, FsIds, TARGET},
+    system::{Choices, FsIds, TARGET, fstab, plan},
 };
 
 fn choices() -> Choices {
@@ -49,19 +49,6 @@ fn at(steps: &[Step], words: &[&str]) -> usize {
         .iter()
         .position(|s| words.iter().all(|w| s.command.iter().any(|c| c == w)));
     found.unwrap_or_else(|| panic!("no step has {words:?}"))
-}
-
-#[test]
-fn user_belongs_to_gamemode_group() {
-    let steps = steps(&choices());
-    let step = &steps[at(&steps, &["useradd", "alice"])];
-    assert!(
-        step.command
-            .iter()
-            .any(|arg| arg.split(',').any(|group| group == "gamemode")),
-        "{:?}",
-        step.command
-    );
 }
 
 #[test]
