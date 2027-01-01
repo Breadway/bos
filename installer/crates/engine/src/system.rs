@@ -3,9 +3,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Res, fail,
+    fail,
     layout::{Firmware, Layout},
     step::{Input, Secret, Step},
+    Res,
 };
 
 pub const TARGET: &str = "/mnt/bos";
@@ -25,7 +26,7 @@ const VOLUMES: [(&str, &str); 5] = [
     ("@cache", "/var/cache"),
 ];
 
-const GROUPS: &str = "wheel,users,lp,video,network,storage,audio,input";
+const GROUPS: &str = "wheel,users,lp,video,network,storage,audio,input,gamemode";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Choices {
