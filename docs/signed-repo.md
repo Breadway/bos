@@ -10,11 +10,14 @@ releases until an offline signer verifies and signs them.
 | Purpose | Public fingerprint | Public key | Intended private-key location after activation |
 | --- | --- | --- | --- |
 | Installed `[breadway]` repository | `56203B86A110695AE7F310934AF3323D678EB5E2` | `iso/airootfs/etc/pacman.d/breadway-repo.asc` | Dedicated offline repository signer, never an Actions runner |
+| Test-track `[breadway-dev]` / `[breadway-beta]` repositories | `784821D1E0558F0195C55E3354897ACC6428255C` | `iso/airootfs/etc/pacman.d/breadway-test-repo.asc` | Dedicated test-build signer, trusted only when a test-track repo is configured |
 | ISO `SHA256SUMS` (0.6.3 onward) | `D8DC95F54E98E10F1CE1B6216BC0A8175D877835` (expires 2027-11-12) | `KEYS.asc` | Separate offline ISO signer, never an Actions runner |
 | Historical ISO releases (before 0.6.3) | `56203B86A110695AE7F310934AF3323D678EB5E2` | `KEYS-legacy-56203B86.asc` | Verification only; stop using the repository key for new ISOs |
 
 The existing repository primary key expires on 2028-07-03 UTC. The installed
-image trusts only `breadway-repo.asc` for `[breadway]`; it does not import
+image trusts only `breadway-repo.asc` for `[breadway]` on stable, and
+additionally trusts `breadway-test-repo.asc` for `[breadway-dev]` or
+`[breadway-beta]` when a test-track repo is configured. It does not import
 `KEYS.asc`. This change does not rotate keys or alter installed trust.
 The offline ISO signer refuses the legacy shared identity, so an unprovisioned
 installation cannot silently continue sharing a key.

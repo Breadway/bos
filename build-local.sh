@@ -128,6 +128,10 @@ fi
 # re-trusted on the live medium / installed target (bos-install).
 BREADWAY_KEY_FPR="56203B86A110695AE7F310934AF3323D678EB5E2"
 BREADWAY_KEY_SRC="$REPO/iso/airootfs/etc/pacman.d/breadway-repo.asc"
+# Dev and beta tracks add [breadway-dev] / [breadway-beta], which the test key
+# signs. It is trusted only on those tracks, never on a stable build.
+BREADWAY_TEST_KEY_FPR="784821D1E0558F0195C55E3354897ACC6428255C"
+BREADWAY_TEST_KEY_SRC="$REPO/iso/airootfs/etc/pacman.d/breadway-test-repo.asc"
 if ! pacman-key --config "$STAGE/pacman.conf" --list-keys "$BREADWAY_KEY_FPR" &>/dev/null; then
   echo "=== trusting [breadway] repo key ($BREADWAY_KEY_FPR) in the temporary build keyring ==="
   # Fresh containers (CI archlinux:latest) have no master key; --lsign-key needs one.
@@ -236,6 +240,11 @@ for name in files:
     open(name, "w").write(text[:at] + block + text[at:])
 PY
   echo "=== taking breadlock from [breadway-$BAKERY_TRACK] ==="
+  if ! pacman-key --config "$STAGE/pacman.conf" --list-keys "$BREADWAY_TEST_KEY_FPR" &>/dev/null; then
+    echo "=== trusting [breadway-$BAKERY_TRACK] test repo key ($BREADWAY_TEST_KEY_FPR) in the temporary build keyring ==="
+    pacman-key --config "$STAGE/pacman.conf" --add "$BREADWAY_TEST_KEY_SRC"
+    pacman-key --config "$STAGE/pacman.conf" --lsign-key "$BREADWAY_TEST_KEY_FPR"
+  fi
 fi
 BAKERY_SHARE="$LAPTOP_HOME/.local/share"
 AIROOTFS="$STAGE/airootfs"
