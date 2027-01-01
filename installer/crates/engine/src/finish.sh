@@ -26,6 +26,10 @@ trust() {
     pacman-key --populate archlinux
     pacman-key --add /etc/pacman.d/breadway-repo.asc
     pacman-key --lsign-key 56203B86A110695AE7F310934AF3323D678EB5E2
+    if grep -Eq '^\[breadway-(dev|beta)\]' /etc/pacman.conf; then
+        pacman-key --add /etc/pacman.d/breadway-test-repo.asc
+        pacman-key --lsign-key 784821D1E0558F0195C55E3354897ACC6428255C
+    fi
 }
 
 # kernel [encrypted]
