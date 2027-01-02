@@ -79,6 +79,10 @@ every updated app with its old and new version.
 
 ### Added
 
+- BOS uses its own password window, bread-auth, in a Hyprland session when it
+  is installed. It matches the Knead look and asks in plain words which
+  program wants administrator rights. The live image still falls back to
+  polkit-gnome until bread-auth has a stable bakery release.
 - A new installer, made for BOS, takes the place of Calamares. It
   shows what the disk will look like and what will be erased before
   anything changes, works without internet, and can put BOS in free
