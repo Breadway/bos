@@ -1,6 +1,7 @@
 # BOS: Bread Operating System
 
-An Arch-based, Hyprland desktop distribution that ships the [bread
+An Arch-based desktop distribution built on **Knead**, Bread's Wayland
+compositor, that ships the [bread
 ecosystem](https://git.breadway.dev/Breadway) preconfigured. One install
 produces a themed, bootable Wayland desktop: no manual Arch bootstrap, no
 wiring up dotfiles, no per-tool bakery installs.
@@ -12,33 +13,41 @@ wiring up dotfiles, no per-tool bakery installs.
 
 ## What you get
 
-- **Compositor**: Hyprland with a native-Lua config (`hyprland.lua`), curated
-  keybinds, snappy animations, blur, and bread-theme colours (native palette
-  extraction from the wallpaper) on a black base.
+- **Compositor**: **Knead**, Bread's own Wayland compositor, configured from
+  `~/.config/knead/` (`settings.json`, `binds.json`, `rules.json`,
+  `monitors.json`, `autostart.json`, `look.json`, plus optional Lua): curated
+  keybinds, smooth animations, blur, rounded corners, and bread-theme colours
+  (native palette extraction from the wallpaper) on a black base.
+- **Desktop shell**: `bread-shell`, built into Knead, provides the bar,
+  launcher and search, panels, notifications, clipboard history, notes and
+  tasks, screenshots, screen recording, scenes, automations, widgets,
+  wallpaper and look settings, and the drop shelf. See
+  [Desktop shell](#desktop-shell) for everything it does.
 - **bread ecosystem**, baked into `/usr/local` from bakery-managed binaries
   (no network needed at install time; per-user bakery state is seeded in
   `/etc/skel`): the `bread`/`breadd` automation daemon
   (`bread-emit` / `bread-module-host` when the stable bread release publishes
-  them), `breadbar` (status bar + notifications), `breadbox` (launcher),
-  `breadclip` (clipboard history), `breadcrumbs` (Wi-Fi profiles),
-  `breadpad`/`breadman` (notes), `breadpaper` (wallpaper + theme),
-  `breadshot` (screenshots), `bread-theme` (the shared palette engine),
-  `breadhelp` (onboarding + cheatsheet), `bos-settings` (control panel),
-  and the `bakery` package manager. Most of those apps are zero-config on
-  first boot; breadcrumbs networks are user-filled after install.
-  Semantic file search (`breadsearch` / `breadmill`) is not installed by
-  default: add it with `bakery install breadsearch`. See
+  them), `bread-shell` (the Knead desktop shell), `breadclip` (clipboard
+  history), `breadcrumbs` (Wi-Fi profiles), `breadpad`/`breadman` (notes),
+  `bread-theme` (the shared palette engine), `breadhelp` (onboarding +
+  cheatsheet), `bos-settings` (control panel), and the `bakery` package
+  manager. Most of those apps are zero-config on first boot; breadcrumbs
+  networks are user-filled after install. Semantic file search (`breadsearch`
+  / `breadmill`) is not installed by default: add it with
+  `bakery install breadsearch`. See
   [below](#the-bread-ecosystem).
+- **First-class apps**: `breadedit` (text editor), `breadweb` (web browser),
+  `breadbin` (files), `breadview` (image viewer) and `breadcalc`
+  (calculator). See [First-class apps](#first-class-apps).
 - **breadlock** (lock screen + greeter) is the one bread\* app that ships as
   **pacman**, not bakery; it needs a root-owned PAM service.
-- **bos-settings**: a **Tauri 2 + Svelte** control panel (standalone bakery
-  product, not a member of this repo). Configures every bread\* app
-  non-destructively, plus snapshots, bakery/pacman updates, and day-to-day
-  machine administration.
-- **Login**: greetd + breadgreet (under `cage`) → Hyprland session.
-- **Shell**: Zsh with the Powerlevel10k prompt. Upstream reports limited
-  maintenance and says most bugs may not be fixed. BOS knowingly keeps its
-  pinned in-house package as the shipped default; review upstream support
+- **bos-settings**: a **Slint** control panel (standalone bakery product, not
+  a member of this repo). Configures every bread\* app non-destructively, plus
+  snapshots, bakery/pacman updates, and day-to-day machine administration.
+- **Login**: greetd + `breadgreet` (under `cage`) → Knead session.
+- **Terminal shell**: Zsh with the Powerlevel10k prompt. Upstream reports
+  limited maintenance and says most bugs may not be fixed. BOS knowingly keeps
+  its pinned in-house package as the shipped default; review upstream support
   before updating the pin or choosing a replacement.
 - **Boot splash**: Plymouth `bos` theme (logo + spinner, black background).
 - **Theming**: global dark across GTK3 (Adwaita-dark), GTK4/libadwaita
@@ -70,9 +79,10 @@ wiring up dotfiles, no per-tool bakery installs.
 
 | Channel | What |
 |---------|------|
-| **Bakery, required** | `bakery`, `bread` / `breadd`, `breadbar`, `breadbox` / `breadbox-sync`, `breadcrumbs`, `breadpad` / `breadman`, `breadpaper`, `bread-theme`, `breadclip` / `breadclipd`, `breadshot`, `bos-settings`, `breadhelp` (+ breadhelp content under `/usr/local/share/breadhelp/`) |
-| **Bakery, optional** | `bread-emit`, `bread-module-host`: baked when the verified stable index publishes them; skipped (not a failed bake) until bread ships them |
-| **pacman (`packages.x86_64`)** | `breadlock`, plus the rest of the distro (Hyprland, Zen, …) |
+| **Bakery, required** | `bakery`, `bread` / `breadd`, `breadcrumbs`, `breadpad` / `breadman`, `bread-theme`, `breadclip` / `breadclipd`, `bos-settings`, `breadhelp` (+ breadhelp content under `/usr/local/share/breadhelp/`) |
+| **Compositor and shell** | `knead` (includes the `bread-shell` desktop shell) |
+| **Bakery, optional** | `breadweb`, `breadedit`, `breadbin`, `breadcalc`, `bread-emit`, `bread-module-host`: baked when the verified stable index publishes them; skipped (not a failed bake) until bread ships them |
+| **pacman (`packages.x86_64`)** | `breadlock`, plus the rest of the distro (Zen, kitty, …) |
 | **Not shipped (installable)** | `breadsearch` / `breadmill` (semantic file search): not baked, add it after install with `bakery install breadsearch` |
 | **Not shipped** | `breadcast`, `breadarr` |
 | **Deprecated** | `breadmon`: removed from the image; use BOS Settings → Displays for monitor layout |
@@ -96,7 +106,7 @@ bos/
 │   ├── packages.x86_64            # live + installed pacman set
 │   └── airootfs/                  # files overlaid onto the image
 │       └── etc/
-│           └── skel/              # live user defaults (hypr, kitty, gtk, …)
+│           └── skel/              # live user defaults (knead, kitty, gtk, …)
 ├── installer/                     # the installer: engine (bos-install) + Slint window (bos-installer)
 ├── packaging/                     # in-house PKGBUILDs for AUR-only deps
 │   ├── bibata/
@@ -117,13 +127,15 @@ bos/
 └── DESIGN.md                      # historical plan
 ```
 
-Live binds are `iso/airootfs/etc/skel/.config/hypr/binds.json`. Hyprland loads
-them from this file, and Breadhelp uses the same entries for its cheatsheet.
+Live binds and session settings are the skel desktop JSON (`binds.json`,
+`settings.json`, `monitors.json`, `autostart.json`); Knead imports them into
+`~/.config/knead/` on first start. Knead's window rules live in
+`iso/airootfs/etc/skel/.config/knead/rules.json`, and breadhelp uses the same
+entries for its cheatsheet.
 `Super+Escape` locks the session; `Super+Shift+Escape` logs out, matching the
 modifier pattern used for directional window actions. `Super+Shift+B` opens
 breadbug-launch to report a problem with a bread app (windowed when a display
-is available, terminal otherwise). Do not treat
-`dotfiles/hypr/keybinds.conf` as current.
+is available, terminal otherwise).
 
 ## Branches and remotes
 
@@ -183,7 +195,7 @@ the built package to the `[breadway]` repo via a Forgejo Actions workflow
 token). Zen stable releases are checked every six hours and published to
 `[breadway]` when the signed repository is behind; the watcher checks the
 archive against GitHub's release-asset digest before building it.
-`[breadway]` is **not** where bakery/breadbar/bos-settings live.
+`[breadway]` is **not** where bakery/the desktop shell/bos-settings live.
 
 ### Verifying a release
 
@@ -218,7 +230,7 @@ A reusable, GPU-accelerated launcher lives at `~/bos-vm/run.sh`:
 
 It uses KVM + `-cpu host`, 8 GiB / 8 vCPU, and `virtio-vga-gl` with
 `-display gtk,gl=on` (virgl); 3D acceleration is essential for a smooth
-Hyprland session in QEMU. The disk lives on NVMe (not the tmpfs `/tmp`) to
+Knead session in QEMU. The disk lives on NVMe (not the tmpfs `/tmp`) to
 avoid memory pressure.
 
 Post-install, `scripts/smoke-test.sh` (run as the installed user) checks
@@ -239,10 +251,10 @@ sudo passwd alice
 ```
 
 - **Apps**: `/usr/local/bin` (and `/usr/local/share`), already there.
-- **Session files**: `useradd -m` copies `/etc/skel` (Hyprland, bread
+- **Session files**: `useradd -m` copies `/etc/skel` (Knead, bread
   config, bakery `installed.json` + index cache) so first login has a
   session. Skel does not contain bakery binaries.
-- **Daemons**: `breadd`, `breadbox-sync`, `breadclipd`, `breadcrumbs`,
+- **Daemons**: `breadd`, `breadclipd`, `breadcrumbs`,
   … are `systemctl --global enable`'d at install (and on
   the live image). Creating a user starts them on first login.
   (`bakery install breadsearch` adds and enables `breadmill.service` too.)
@@ -250,7 +262,7 @@ sudo passwd alice
   (`SHELL=/usr/bin/zsh` is the useradd default).
 
 `breadclipd` is WantedBy=`graphical-session.target`. BOS does not activate
-that target (no uwsm), so Hyprland still `systemctl --user start`s it after
+that target (no uwsm), so Knead still `systemctl --user start`s it after
 the compositor is up. `--global enable` still records it for every account.
 
 Rollback is still the GRUB snapshots submenu (grub-btrfs), not
@@ -265,7 +277,7 @@ binary the builder has.
 It aims for GNOME-Settings-style parity: live system state and control, so
 day-to-day administration doesn't require a terminal. Bread-ecosystem
 configs are edited **non-destructively** (comments and unmodeled keys stay).
-Panels with a daemon (bread, breadbox, breadcrumbs, breadclip)
+Panels with a daemon (bread, breadcrumbs, breadclip)
 also get live systemd status + Start/Stop/Restart/Logs.
 
 | Panel | What it does |
@@ -277,11 +289,10 @@ also get live systemd status + Start/Stop/Restart/Logs.
 | Sound | PipeWire output/input device + volume via `pactl` |
 | Power | Battery status/health, brightness, charge limits (hardware-dependent), TLP profile (read-only) |
 | Date & Time | Timezone, NTP sync toggle |
-| Display (Hyprland) | Connected monitors + open `hyprland.lua` in editor |
+| Display (Knead) | Connected monitors, resolution, scale, rotation, arrangement and night light |
 | Users | Add/remove accounts, change passwords |
-| Wallpaper (breadpaper) | Set wallpaper, drives the bread-theme-extracted accent palette |
-| Bar (breadbar) | `breadbar/style.css` override, live-reloads on save |
-| Launcher (breadbox) | `breadbox/config.toml`: launcher contexts |
+| Wallpaper & theme (Knead shell) | Choose wallpaper, accent palette, light/dark theme, icon and pointer themes |
+| Desktop & bar (Knead shell) | Bar position and widgets, launcher app visibility and sync, screenshots, desktop guide |
 | Clipboard (breadclip) | breadclipd service control + "open history" |
 | Notes (breadpad) | `breadpad/breadpad.toml`: settings, model + ollama, reminders, calendar |
 | File Search (breadsearch) | `breadsearch/config.toml`: index/search/model + breadmill service (needs `bakery install breadsearch`; not shipped by default) |
@@ -309,10 +320,9 @@ directly.
 | Tool | Role | Launch |
 |------|------|--------|
 | `bread` / `breadd` | Reactive automation daemon: normalises hardware/compositor/power/network signals into events dispatched to Lua modules (`~/.config/bread/`). `bread-emit` is the fire-and-forget helper hooks/CLIs use; `bread-module-host` is the sandboxed out-of-process module runtime breadd spawns. Both extra bins are **optional** on the ISO until a stable bread release publishes them. | runs at login (`breadd.service`) |
-| `breadbar` | Top status bar: workspaces, clock, system stats, tray, **and** the notification daemon (one process, not two) | runs at login |
-| `breadbox` | Application launcher (fuzzy search, per-context results via `breadbox-sync`) | `SUPER+Space` |
-| `breadlock` | Idle lock screen. Also provides `breadgreet`, the login greeter hosted under `cage` via greetd (same project, two binaries, one visual identity from login to lock). **pacman**, not bakery. | `SUPER+L` (via `loginctl lock-session`, picked up by `hypridle`); `breadgreet` runs automatically at boot |
-| `bread-theme` | The shared palette engine every bread app renders through: fixed dark base colors, with only the accent slots following the current wallpaper's extracted palette. `bread-theme generate` regenerates the stylesheet; hyprland.lua calls it automatically on wallpaper change. | invoked automatically, rarely run by hand |
+| `bread-shell` (in Knead) | The desktop shell: bar, launcher and search, panels, notifications, clipboard history, notes and tasks, screenshots, screen recording, scenes, automations, widgets, drop shelf, wallpaper and look settings. See [Desktop shell](#desktop-shell). | runs with the Knead session |
+| `breadlock` | Idle lock screen. Also provides `breadgreet`, the login greeter hosted under `cage` via greetd (same project, two binaries, one visual identity from login to lock). **pacman**, not bakery. | `SUPER+L` (via `loginctl lock-session`); `breadgreet` runs automatically at boot |
+| `bread-theme` | The shared palette engine every bread app renders through: fixed dark base colors, with only the accent slots following the current wallpaper's extracted palette. `bread-theme generate` regenerates the stylesheet; the desktop session calls it automatically on wallpaper change. | invoked automatically, rarely run by hand |
 
 **Productivity**
 
@@ -320,8 +330,8 @@ directly.
 |------|------|--------|
 | `breadpad` | Quick-capture scratchpad/notes popup with AI classification and optional CalDAV calendar sync | `SUPER+U` |
 | `breadman` | The fuller notes manager view (browse/organize); ships from the same `breadpad` package as a second binary | `SUPER+M` |
-| `breadclip` | Clipboard history. `breadclipd` is the background daemon that actually records history; `breadclip` is the GTK4 popup that browses it | `SUPER+V` / `SUPER+Shift+V` |
-| `breadsearch` | Semantic system-wide search (indexes files/notes, embeds locally; CPU/ROCm/CUDA backend configurable). `breadmill` is its indexing daemon. Not installed by default: `bakery install breadsearch`. | via breadbox, or BOS Settings → File Search |
+| `breadclip` | Clipboard history. `breadclipd` is the background daemon that actually records history; the Knead shell shows the history in its panel | `SUPER+V` / `SUPER+Shift+V` |
+| `breadsearch` | Semantic system-wide search (indexes files/notes, embeds locally; CPU/ROCm/CUDA backend configurable). `breadmill` is its indexing daemon. Not installed by default: `bakery install breadsearch`. | `SUPER+Space` search, or BOS Settings → File Search |
 | `breadhelp` | Onboarding + in-session help/cheatsheet. Content lives at `/usr/local/share/breadhelp/content` (bakery `content.tar.gz`, baked into the image). | `SUPER+/` |
 
 **System**
@@ -329,15 +339,94 @@ directly.
 | Tool | Role | Launch |
 |------|------|--------|
 | `breadcrumbs` | Location-aware Wi-Fi profile state machine, with optional Tailscale integration: switches network behavior based on which saved network you're on | CLI, or BOS Settings → Wi-Fi Profiles |
-| `breadpaper` | Wallpaper manager: sets the wallpaper via `awww`, generates the accent palette from it, and reloads every bread-theme app | BOS Settings → Wallpaper |
-| `breadshot` | Screenshot utility wrapping `grim`/`slurp`/`wl-copy` with Hyprland-aware geometry (multi-monitor-safe region select) | `breadshot`, or `SUPER+Shift+S/C/P` |
+| `breadpaper` | Legacy wallpaper entry point: the Knead shell's wallpaper and colour panel handles wallpaper, accent palette and bread-theme reload | BOS Settings → Wallpaper & theme |
+| `breadshot` | Legacy screenshot entry point; Knead routes it to the shell's screenshot tools | `breadshot`, or `SUPER+Shift+S/C/P` |
 
 **Tooling**
 
 | Tool | Role | Launch |
 |------|------|--------|
 | `bakery` | CLI package manager for the whole ecosystem: install/update/list, tracks installed binaries + versions independently of pacman | `bakery` |
-| `bos-settings` | Unified Tauri 2 + Svelte control panel: live system state + control (network, power, firewall, users, packages, firmware, AUR, snapshots) plus non-destructive config editing for every app above | `SUPER+,` |
+| `bos-settings` | Unified Slint control panel: live system state + control (network, power, firewall, users, packages, firmware, AUR, snapshots) plus non-destructive config editing for every app above | `SUPER+,` |
+
+## Desktop shell
+
+BOS runs `bread-shell`, the shell built into Knead (`crates/bread-shell` in
+the Knead repo). It provides everything the desktop does around your windows:
+
+- **Top bar**: dock it to any edge, with configurable widgets, the workspace
+  switcher, search, the clock, media controls, live activities (timers and
+  reminders), held items, the drop shelf, the automation indicator, the system
+  tray, and status indicators for Wi-Fi, Bluetooth, battery, sound and
+  brightness, plus the control panel trigger.
+- **Launcher and search** (`SUPER+Space`): applications with their icons,
+  open windows, semantic file search (when `breadsearch` is installed), inline
+  arithmetic, timers, and commands prefixed with `>`, with keyboard
+  navigation throughout.
+- **Panels**: the control panel, Wi-Fi (scan, join, password), Bluetooth
+  (toggle, pair, connect), sound output and volume, media playback,
+  notifications, calendar and agenda, clipboard history (`SUPER+V`), notes and
+  tasks (`SUPER+M`), Scenes, and About.
+- **Notifications**: the Freedesktop notification daemon, with a notification
+  list, per-notification and per-app dismissal, clear all, Do Not Disturb,
+  toasts, and urgency icons.
+- **Clipboard history**: text and image history recorded by `breadclipd` and
+  shown in the shell panel, ready to paste back into the focused app.
+- **Notes and tasks**: the `breadpad` quick pad (`SUPER+U`), notes and to-do
+  tasks in the panel (`SUPER+M`), and reminders.
+- **Screenshots** (`SUPER+Shift+S` region to file, `SUPER+Shift+C` region to
+  clipboard, `SUPER+Shift+P` whole screen): click a window or drag a region,
+  annotate, copy text, pin above windows, drag or scroll the result, and
+  double-click to open it. Saved under `~/Pictures/Screenshots`.
+- **Screen recording** (`SUPER+Shift+R`): records the screen to
+  `~/Videos/Recordings`.
+- **Scenes** (`SUPER+D`): save and restore named sets of open windows and
+  workspaces.
+- **Automations** (`SUPER+A`): breadd rules in plain words, what ran today and
+  why, and suggestions when you keep doing the same thing by hand.
+- **Widgets**: breadd Lua modules displayed on the bar, plus long-running
+  commands shown as live activities.
+- **Drop shelf** (`SUPER+Y`) and **held items**: drag files onto the bar to keep
+  them handy across windows.
+- **Wallpaper and look**: choose the wallpaper and colours, light and dark
+  themes, icon theme, pointer theme and size, sound theme and volume, Do Not
+  Disturb, contrast, and touch target size.
+- **Screen sharing**: the `xdg-desktop-portal-knead` picker for sharing
+  screens and windows.
+- **OSD and toasts**: volume, brightness and notification overlays.
+- **Agent desks**: virtual desktops inside Knead with their own windows,
+  pointer, keyboard, clipboard and D-Bus, controllable from the CLI and Lua.
+- **Keyboard hints** (`SUPER+/`) and the first-boot welcome tour.
+
+## First-class apps
+
+BOS's own desktop apps are Rust and Slint, follow the Bread UI Standard, and
+take their colours and motion from Knead:
+
+- **`breadedit`** (Text Editor): keeps unsaved changes as drafts across crashes,
+  leaves files' encoding, line endings, permissions and links alone, lays out
+  only the visible lines so large files stay fast, coloured code, matching
+  brackets, find and replace (with patterns), Hunspell spelling, line
+  operations, and go to line.
+- **`breadweb`** (Web Browser): tabs, spaces and private spaces, history,
+  bookmarks, downloads, ad blocking, screen sharing, a Bitwarden panel with
+  passkeys, and a dark SEQTA theme option. Still early: BOS keeps Zen for now
+  and continues to ship it alongside.
+- **`breadbin`** (Files): browsing, copying, moving, renaming, trashing and
+  undo, archive handling with `bsdtar`, image/video/PDF thumbnails, a
+  configurable column/controls/menu/sidebar layout, and a command and socket
+  API. Still early: BOS keeps Nautilus for now and continues to ship it
+  alongside.
+- **`breadview`** (Image Viewer): PNG, JPEG, GIF, WebP, BMP, TIFF and ICO,
+  EXIF orientation, previous/next in the folder, zoom around the pointer, fit
+  or 100%, rotate and flip, file and EXIF details, copy or save as PNG, set as
+  wallpaper, and breadd events.
+- **`breadcalc`** (Calculator): exact fractions and high-precision roots and
+  logarithms, natural-language sums (`2(3+4)`, `100 + 20%`, `20% of 80`,
+  `sin²45`, `√2`, `|3−5|`, `5!`), trig in degrees/radians/gradians, complex
+  numbers, statistics, combinations, primes and factors, bases 2/8/10/16 and
+  bit editing, financial functions, unit and currency conversion, user-defined
+  names and functions, history and `ans`.
 
 ## Keyboard shortcuts
 
@@ -347,9 +436,9 @@ cheatsheet in-session; first boot shows a short welcome (once).
 | Keys | Action |
 |------|--------|
 | `SUPER+Return` | Terminal (kitty) |
-| `SUPER+Space` | App launcher (breadbox) |
+| `SUPER+Space` | Launcher and search (Knead shell) |
 | `SUPER+E` / `SUPER+B` | Files (nautilus) / Browser (zen) |
-| `SUPER+U` / `SUPER+M` | Notes (breadpad) / notes manager (breadman) |
+| `SUPER+U` / `SUPER+M` | Quick note (breadpad) / notes and tasks panel |
 | `SUPER+,` / `SUPER+/` | BOS Settings / keybind cheatsheet |
 | `SUPER+Escape` / `SUPER+Shift+Escape` | Lock / log out |
 | `SUPER+Backspace` | Close window |
@@ -358,9 +447,14 @@ cheatsheet in-session; first boot shows a short welcome (once).
 | `SUPER+P` | Toggle pseudotile |
 | `SUPER+R` | Resize mode |
 | `SUPER+T` | Toggle split direction |
-| `SUPER+V` / `SUPER+Shift+V` | Clipboard history (breadclip) |
+| `SUPER+V` / `SUPER+Shift+V` | Clipboard history (Knead shell) |
 | `SUPER+Tab` | Last window |
-| `SUPER+Shift+S/C/P` | Screenshot region→file / region→clipboard / screen→file |
+| `SUPER+Shift+S/C/P` | Screenshot region→file / region→clipboard / screen→file (Knead shell) |
+| `SUPER+Shift+R` | Start or stop screen recording |
+| `SUPER+D` | Scenes: save or restore workspace layouts |
+| `SUPER+A` | Automations |
+| `SUPER+Y` | Drop shelf |
+| `SUPER+Shift+N` | Notifications and calendar |
 | `SUPER+arrows` / `SUPER+h/j/k/l` | Move focus |
 | `SUPER+Shift+arrows` / `SUPER+Shift+h/j/k/l` | Move window |
 | `SUPER+Ctrl+arrows` / `SUPER+Ctrl+h/j/k/l` | Resize window |
@@ -382,7 +476,7 @@ until `dl.breadway.dev/arch` exists).
 - **GPUs**: ships the generic Mesa stack; AMD and Intel work out of the box.
   NVIDIA is **unsupported** (no proprietary driver, no NVIDIA firmware). See
   [docs/hardware.md](docs/hardware.md).
-- **Virtual machines**: Hyprland needs GPU acceleration to be smooth. Use
+- **Virtual machines**: Knead needs GPU acceleration to be smooth. Use
   `virtio-vga-gl` + `-display gtk,gl=on` (virgl); plain software rendering is
   noticeably laggy.
 - **Wayland-first**: X11-only apps run through XWayland; a few may misbehave.
