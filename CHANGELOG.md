@@ -100,6 +100,13 @@ every updated app with its old and new version.
   off or signing failed, and `bos-rescue` rebuilds GRUB signed and
   re-signs it on enrolled machines instead of stranding them
   unsigned.
+- With an external monitor, BOS Settings display choices are no
+  longer ignored: the stock `external-monitors` module now leaves every
+  screen that has an entry in `monitors.json` alone, and still arranges
+  screens that nobody set up. `bos-refresh-user-config` runs at login
+  and replaces an unmodified old copy of the module (and other stock
+  config files fixed in a later release) from `/etc/skel`; a file you
+  changed is left alone. Existing accounts: see Upgrade notes.
 
 ### Security
 
@@ -107,6 +114,18 @@ every updated app with its old and new version.
   2027-11-12). The legacy signing key is retained so older
   releases stay verifiable; see
   [docs/signed-repo.md](docs/signed-repo.md).
+
+### Upgrade notes
+
+- Display settings with an external monitor: the fixed
+  `external-monitors` module is in `/etc/skel` for new accounts, and
+  existing accounts keep their own copy. If BOS Settings choices are
+  ignored with an external screen, replace
+  `~/.config/bread/modules/external-monitors.lua` with the version
+  from this release
+  (`iso/airootfs/etc/skel/.config/bread/modules/external-monitors.lua`)
+  or delete it, then run `bread reload`. At login,
+  `bos-refresh-user-config` does this when the old copy is unmodified.
 
 Maintainer-only changes since 0.6.3 are listed in
 [docs/release-notes.md](docs/release-notes.md).

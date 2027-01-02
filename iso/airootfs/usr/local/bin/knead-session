@@ -10,6 +10,10 @@ unset WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE KNEAD_SOCKET
 theme=$(gsettings get org.gnome.desktop.interface cursor-theme 2>/dev/null | tr -d "'")
 export XCURSOR_THEME="${XCURSOR_THEME:-${theme:-default}}" XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
 
+# Existing accounts keep their own copies of stock config files; refresh the
+# ones that are still the unmodified old stock version (BOS-150).
+command -v bos-refresh-user-config >/dev/null 2>&1 && bos-refresh-user-config || true
+
 log=${XDG_STATE_HOME:-$HOME/.local/state}/knead
 mkdir -p "$log"
 [ -f "$log/session.log" ] && mv -f "$log/session.log" "$log/session.old.log"
