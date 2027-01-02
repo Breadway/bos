@@ -1,4 +1,7 @@
-# Nested headless Hyprland testing (BOS-90)
+# Testing the Hyprland fallback in a nested session (BOS-90)
+
+This procedure isolates a renderer failure in the fallback compositor.
+To test Knead and the BOS Installer together, [boot the ISO in a VM](../../README.md#testing-in-a-vm).
 
 ## Failure
 

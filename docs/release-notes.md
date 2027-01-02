@@ -1,23 +1,20 @@
 # BOS maintainer release notes
 
-Release-engineering detail behind [CHANGELOG.md](../CHANGELOG.md):
-build and CI internals, verification scripts, and known
-release-time issues. User-facing change belongs in the
-changelog; detail that only affects how releases are built or
-verified belongs here.
+## Where to record a change
 
-## Updating the changelog
+- **Installed systems:** describe the effect and any upgrade steps in the
+  [changelog](../CHANGELOG.md). Keep the newest release first.
+- **Builds and CI:** record the workflow, checks and outstanding issues here.
+- **Signing:** follow the [offline signing procedure](signed-repo.md).
 
-Refresh the `[Unreleased]` section of `CHANGELOG.md` as
-user-facing work lands, in Keep a Changelog categories, then
-rename it to the release tag (with date) at tag time. At tag
-time, also replace the top Latest-release-at-a-glance block in
-`CHANGELOG.md` with the new release's plain-language summary,
-and update the Contents links and their anchors. Package
-version pairs come from `iso/bread-lockfile.toml` at the two
-tags being compared; check them against both tags, not from
-memory. Keep bullets short, state each fact once, and put
-build, CI, and test-harness detail here instead.
+## Prepare the changelog
+
+1. Group unreleased changes by feature, fix or upgrade step using
+   [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+2. Compare the [app lockfile](../iso/bread-lockfile.toml) at both tags
+   before listing package version changes.
+3. At release time, replace `[Unreleased]` with the tag and date. Refresh
+   the summary, contents and section links.
 
 ## Unreleased (after v0.6.3)
 
