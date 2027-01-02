@@ -1,0 +1,7 @@
+# Stock user config files that bos-refresh-user-config may refresh.
+# One line per file: path relative to $HOME <TAB> sha256 of the old stock copy.
+# Add a line only when a fix to a skel file must reach existing accounts:
+# get the hash with sha256sum on the old stock file.
+# A user's copy is replaced with the /etc/skel copy only when its sha256
+# matches the old hash here. An edited copy is never touched.
+.config/bread/modules/external-monitors.lua	db803cd3c72c51884a0702eb1d40ae2c4266dd1012389dc78c4bd0840a8a7933

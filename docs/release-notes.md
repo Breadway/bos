@@ -46,6 +46,13 @@
   because nested teardown unlinked the live X0 socket;
   rationale in `docs/validation/nested-headless.md`. Check
   with `scripts/test-live-x11-tmpfiles.py`.
+- Stock user config refresh (BOS-150): `bos-refresh-user-config`
+  (run at login by `bos-session` and `knead-session`) replaces a
+  user's copy of a stock config file with the `/etc/skel` copy when
+  its sha256 matches an older stock version listed in
+  `iso/airootfs/usr/local/lib/bos/user-config.tsv`; edited copies
+  stay. First entry: old `external-monitors.lua` (v1.0.0). Check
+  with `scripts/test-refresh-user-config.sh`.
 
 ## 0.6.3 engineering notes
 

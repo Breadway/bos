@@ -1,0 +1,51 @@
+#!/bin/bash
+# bos-refresh-user-config: give existing accounts fixes to stock config files.
+#
+# BOS copies its stock config files from /etc/skel only when it makes an
+# account. A fix to one of those files in a newer release reaches new
+# accounts only. This helper runs at login and replaces the user's copy
+# with the /etc/skel copy when the copy is still exactly an older stock
+# version (sha256 listed in user-config.tsv). If the user changed the
+# file, it is left alone.
+#
+# Currently managed: external-monitors.lua (BOS-150).
+# Exit status is always 0: login must not fail because of this helper.
+set -u
+
+skel="${BOS_SKEL_DIR:-/etc/skel}"
+home="${BOS_HOME:-$HOME}"
+manifest="${BOS_USER_CONFIG_MANIFEST:-/usr/local/lib/bos/user-config.tsv}"
+
+[[ -n "$home" && -d "$home" && -r "$manifest" ]] || exit 0
+
+changed=0
+while IFS=$'\t' read -r rel old; do
+    [[ -z "$rel" || "$rel" == \#* ]] && continue
+    [[ "$rel" == /* || "$rel" == *..* || -z "$old" ]] && continue
+    target="$home/$rel"
+    stock="$skel/$rel"
+    [[ -f "$target" && -f "$stock" ]] || continue
+
+    # Replace only an unmodified old stock copy.
+    current="$(sha256sum -- "$target" 2>/dev/null | cut -d' ' -f1)"
+    [[ -n "$current" && "$current" == "$old" ]] || continue
+
+    new="$(sha256sum -- "$stock" 2>/dev/null | cut -d' ' -f1)"
+    [[ -n "$new" && "$new" != "$old" ]] || continue
+
+    # Write beside the file and rename, so no half-written file is left.
+    tmp="$(mktemp "$target.XXXXXX" 2>/dev/null)" || continue
+    if cp -- "$stock" "$tmp" && chmod --reference="$target" "$tmp" \
+            && mv -f -- "$tmp" "$target"; then
+        echo "bos-refresh-user-config: updated $rel"
+        changed=1
+    else
+        rm -f -- "$tmp"
+    fi
+done < "$manifest"
+
+if [[ "$changed" == 1 ]] && command -v bread >/dev/null 2>&1; then
+    # breadd may be running since before this login.
+    bread reload >/dev/null 2>&1 || true
+fi
+exit 0

@@ -13,6 +13,10 @@
 # crash recovery for free.
 source /etc/profile 2>/dev/null
 
+# Existing accounts keep their own copies of stock config files; refresh the
+# ones that are still the unmodified old stock version (BOS-150).
+command -v bos-refresh-user-config >/dev/null 2>&1 && bos-refresh-user-config || true
+
 export XDG_SESSION_TYPE=wayland
 export XDG_CURRENT_DESKTOP=Hyprland
 

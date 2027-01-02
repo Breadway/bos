@@ -41,4 +41,5 @@ file_permissions=(
     ["/usr/local/bin/bos-secureboot-enable"]="0:0:755"
     ["/usr/local/bin/bos-nvidia-setup"]="0:0:755"
     ["/usr/local/bin/bos-enable-bakery-user-units"]="0:0:755"
+    ["/usr/local/bin/bos-refresh-user-config"]="0:0:755"
 )
