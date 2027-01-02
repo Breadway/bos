@@ -10,7 +10,6 @@ on:
     types: [publish-signed-repo]
   workflow_run:
     workflows:
-      - Build and publish calamares
       - Build and publish bibata-cursor-theme
       - Build and publish powerlevel10k
       - Build and publish yay-bin

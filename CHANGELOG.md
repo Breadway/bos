@@ -1,19 +1,10 @@
 # Changelog
 
-Notable changes to Bread OS (BOS) from 0.6.2 onward are documented in
-this file, newest first, one section per release tag. Earlier
-releases (v0.6.1 and older) are not backfilled here; see the
-[tag list](https://git.breadway.dev/Breadway/bos/tags) on Forgejo.
+For installation and recovery, see the [BOS overview](README.md). For builds
+and verification, see the [maintainer notes](docs/release-notes.md).
 
-Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Each release has Highlights, then any non-empty Added, Changed,
-Deprecated, Fixed, Removed, and Security sections, plus Upgrade
-notes and Package updates where they apply. The [contents](#toc)
-at the top link to the latest-release summary, upgrade notes,
-and individual app updates for each release. Package versions come
-from `iso/bread-lockfile.toml` at the release tags. Maintainer and
-release-engineering detail that does not affect installed systems
-lives in [docs/release-notes.md](docs/release-notes.md).
+This log starts at 0.6.2. See [earlier tags](https://git.breadway.dev/Breadway/bos/tags)
+for older releases. Package versions come from each tag’s [lockfile](iso/bread-lockfile.toml).
 
 <a id="toc"></a>
 
@@ -79,14 +70,13 @@ every updated app with its old and new version.
 
 ### Added
 
-- BOS uses its own password window, bread-auth, in a Hyprland session when it
-  is installed. It matches the Knead look and asks in plain words which
-  program wants administrator rights. The live image still falls back to
-  polkit-gnome until bread-auth has a stable bakery release.
-- A new installer, made for BOS, takes the place of Calamares. It
-  shows what the disk will look like and what will be erased before
-  anything changes, works without internet, and can put BOS in free
-  space beside Windows on UEFI computers.
+- Knead manages windows and workspaces. The rebuilt Bread apps integrate
+  with bread-shell for the panel, launcher and system controls.
+- The BOS Installer works offline and previews disk changes before you
+  confirm. On UEFI systems it can use free space alongside Windows.
+- When available, bread-auth explains which app is asking for administrator
+  rights. The live session retains a fallback password prompt.
+
 - UEFI computers now start with rEFInd, and encrypted ones ask for
   the password on the splash screen.
 - breadbug, breadbug-gui, and breadbug-launch are now baked into

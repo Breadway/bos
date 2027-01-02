@@ -82,8 +82,11 @@ def edit(name, key, entry):
 # Knead's rules for windows are only read from its own folder.
 rules = folder.parent / "knead" / "rules.json"
 rules.parent.mkdir(exist_ok=True)
-if not rules.exists():
-    rules.write_text(json.dumps([{"app": "com\\.breadway\\.installer", "float": True, "size": [980, 700]}]) + "\n")
+entries = json.loads(rules.read_text()) if rules.exists() else []
+installer = {"app": "com\\.breadway\\.installer", "float": True, "size": [980, 700]}
+if not any(row.get("app") == installer["app"] for row in entries):
+    entries.append(installer)
+    rules.write_text(json.dumps(entries) + "\n")
 
 edit("autostart.json", "extra",
      {"command": "[ \"$XDG_CURRENT_DESKTOP\" = Knead ] && exec bos-installer",

@@ -1,4 +1,23 @@
-# Signing isolation for BOS
+# BOS release signatures
+
+## Verify a release ISO
+
+Download the ISO, `SHA256SUMS` and `SHA256SUMS.asc` from the same release.
+Skip unsigned drafts. Use the ISO signing key for that release and confirm
+its fingerprint independently before importing it. [KEYS.asc](../KEYS.asc)
+contains the legacy key. Check the key assignments below before using it.
+
+In a directory containing just the three downloads, run:
+
+```sh
+gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+Proceed only if GPG reports a good signature from the expected key and the
+checksum command prints `OK` for your exact ISO filename.
+
+## Maintainers: signing workflow
 
 The existing published pacman repository and historical ISOs use the same
 legacy key. The new workflows prepare **unsigned candidates**. They do not

@@ -96,6 +96,7 @@ if [[ -f /usr/lib/systemd/user-preset/90-bos-bakery.preset ]]; then
     done < /usr/lib/systemd/user-preset/90-bos-bakery.preset
 fi
 check "skel hyprland.lua present" "[ -f /etc/skel/.config/hypr/hyprland.lua ]"
+check "skel knead rules present" "[ -f /etc/skel/.config/knead/rules.json ]"
 check "skel bakery installed.json present" \
     "[ -f /etc/skel/.local/state/bakery/installed.json ]"
 check "skel bakery index cache present" \
@@ -114,6 +115,7 @@ check "monitors.json present" "[ -f \"\$HOME/.config/hypr/monitors.json\" ]"
 check "settings.json present" "[ -f \"\$HOME/.config/hypr/settings.json\" ]"
 check "autostart.json present" "[ -f \"\$HOME/.config/hypr/autostart.json\" ]"
 check "autostart includes first-boot probe" "grep -q bos-first-boot \"\$HOME/.config/hypr/autostart.json\""
+check "knead rules present" "[ -f \"\$HOME/.config/knead/rules.json\" ]"
 check "hypr scripts/lib present" "[ -f \"\$HOME/.config/hypr/scripts/lib/json.lua\" ]"
 check "window.float action shim present" "[ -f \"\$HOME/.config/hypr/scripts/lib/window.lua\" ]"
 check "mimeapps.list present" "[ -f \"\$HOME/.config/mimeapps.list\" ]"

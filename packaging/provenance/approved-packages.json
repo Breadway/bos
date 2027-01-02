@@ -28,20 +28,6 @@
         "url": "https://dl.breadway.dev/arch/x86_64/breadway.db"
       }
     },
-    "calamares": {
-      "arch": "x86_64",
-      "filename": "calamares-3.4.2-2-x86_64.pkg.tar.zst",
-      "pkgver": "3.4.2-2",
-      "sha256": "692af253067f86c0c03137f1021c6cd0ffbc257db80ac1cca3a1531d0ed1ff6c",
-      "source": {
-        "database_sha256": "d999e4e88cfc543324f95608391f80520f85bee70034fbde39f4e2536e3b7efc",
-        "fingerprint": "56203B86A110695AE7F310934AF3323D678EB5E2",
-        "kind": "signed-repository-bootstrap",
-        "signature_date": "2026-09-19",
-        "signature_sha256": "a911ecf6c870fd1a1ef0a2527582fd806ee073403c03b8078827e70b07e38dae",
-        "url": "https://dl.breadway.dev/arch/x86_64/breadway.db"
-      }
-    },
     "yay-bin": {
       "arch": "x86_64",
       "filename": "yay-bin-13.0.1-1-x86_64.pkg.tar.zst",

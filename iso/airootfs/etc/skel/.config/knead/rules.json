@@ -1,0 +1,5 @@
+[
+  {"app": "com\\.breadway\\.breadhelp", "float": true, "pin": true, "border_size": 0, "size": [1040, 680]},
+  {"app": "breadbin-picker", "float": true, "size": [1000, 660]},
+  {"app": "bos-netsetup", "float": true, "size": [700, 560]}
+]
