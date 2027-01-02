@@ -19,7 +19,6 @@ set -euo pipefail
 
 PACKAGES=(
   breadlock
-  calamares
   zen-browser-bin
   bibata-cursor-theme-bin
   zsh-theme-powerlevel10k

@@ -8,7 +8,7 @@ taken as current:
 
 | Plan said | What the tree does now |
 |-----------|------------------------|
-| Cargo workspace with a `bos-settings/` member | This repo is ISO + Calamares + skel only. No Cargo workspace. |
+| Cargo workspace with a `bos-settings/` member | This repo is ISO + installer + skel only. No Cargo workspace. |
 | `bos-settings` as an in-tree GTK4 app | Standalone bakery product, **Tauri 2 + Svelte**. |
 | bakery install in Calamares post-install | bakery binaries + breadhelp content are **baked into `/etc/skel` at ISO build time** from `iso/bread-lockfile.toml`. Missing bins fail the bake. |
 | `dotfiles/` is the live skel | Live defaults are `iso/airootfs/etc/skel`. `dotfiles/` is stale. |
